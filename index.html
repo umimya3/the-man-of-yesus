@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>403 // ACCESS MONITORED</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --bg: #030303;
+    --fg: #00ff66;
+    --danger: #ff2a2a;
+    --dim: #006629;
+    --font: "Courier New", Consolas, Monaco, monospace;
+  }
+
+  html, body {
+    width: 100%;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  body.revealed {
+    background-color: #f4f6f9;
+    color: #1e293b;
+    user-select: auto;
+    transition: background-color 0.8s ease, color 0.8s ease;
+  }
+
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 255, 102, 0.04) 3px,
+      rgba(0, 0, 0, 0.25) 4px
+    );
+    pointer-events: none;
+    z-index: 9998;
+  }
+
+  body.revealed .scanlines {
+    display: none;
+  }
+
+  .container {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+    position: relative;
+    z-index: 10;
+  }
+
+  #intro-box {
+    min-height: 90px;
+    font-size: 1.25rem;
+    line-height: 1.8;
+    letter-spacing: 0.05em;
+    margin-bottom: 24px;
+    text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+  }
+
+  .cursor {
+    display: inline-block;
+    width: 10px;
+    height: 1.2em;
+    background-color: var(--fg);
+    vertical-align: text-bottom;
+    animation: blink 0.8s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  .hidden-stage {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1s ease;
+  }
+
+  .hidden-stage.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Eyes */
+  .eyes-wrapper {
+    display: flex;
+    justify-content: center;
+    gap: 48px;
+    margin: 20px 0 36px;
+  }
+
+  .eye {
+    width: 110px;
+    height: 64px;
+    background: radial-gradient(circle at center, #ffffff 45%, #cccccc 85%, #444444 100%);
+    border-radius: 50%;
+    position: relative;
+    overflow: hidden;
+    border: 2px solid var(--danger);
+    box-shadow: 0 0 25px rgba(255, 42, 42, 0.45), inset 0 0 15px rgba(0, 0, 0, 0.7);
+    animation: eyeBlink 5.5s infinite;
+  }
+
+  @keyframes eyeBlink {
+    0%, 94%, 100% { transform: scaleY(1); }
+    97% { transform: scaleY(0.05); }
+  }
+
+  .pupil {
+    width: 34px;
+    height: 34px;
+    background: radial-gradient(circle at 35% 35%, #ff4444 0%, #990000 45%, #000000 70%);
+    border-radius: 50%;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px #ff0000;
+    transition: transform 0.06s linear;
+  }
+
+  .pupil::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 7px;
+    width: 7px;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.85);
+    border-radius: 50%;
+  }
+
+  /* System Info Panel */
+  .intel-panel {
+    border: 1px solid var(--danger);
+    background: rgba(20, 0, 0, 0.65);
+    padding: 20px;
+    margin-bottom: 32px;
+    box-shadow: 0 0 20px rgba(255, 42, 42, 0.18);
+  }
+
+  .intel-header {
+    color: var(--danger);
+    font-weight: bold;
+    font-size: 0.95rem;
+    border-bottom: 1px solid rgba(255, 42, 42, 0.4);
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--danger);
+    border-radius: 50%;
+    margin-right: 6px;
+    animation: pulse 1s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  .intel-grid {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 8px 14px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  .intel-label {
+    color: #ff7b7b;
+    font-weight: bold;
+  }
+
+  .intel-value {
+    color: #e6ffe6;
+    word-break: break-all;
+  }
+
+  .intel-footer {
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(255, 42, 42, 0.35);
+    color: var(--danger);
+    font-size: 0.85rem;
+  }
+
+  /* Controls */
+  .action-area {
+    text-align: center;
+    padding: 20px 0;
+    min-height: 110px;
+    position: relative;
+  }
+
+  .hint-text {
+    font-size: 0.8rem;
+    color: var(--dim);
+    margin-bottom: 16px;
+  }
+
+  #runaway-btn {
+    background: #1a0000;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    padding: 14px 28px;
+    font-family: var(--font);
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 15px rgba(255, 42, 42, 0.3);
+    transition: background-color 0.2s, color 0.2s, left 0.15s ease-out, top 0.15s ease-out;
+    z-index: 500;
+  }
+
+  #runaway-btn:hover {
+    background: var(--danger);
+    color: #000000;
+  }
+
+  #runaway-btn.escaped {
+    position: fixed;
+  }
+
+  #runaway-btn.surrendered {
+    border-color: var(--fg);
+    color: var(--fg);
+    background: #001a0a;
+    box-shadow: 0 0 18px rgba(0, 255, 102, 0.45);
+  }
+
+  #runaway-btn.surrendered:hover {
+    background: var(--fg);
+    color: #000000;
+  }
+
+  /* Popups */
+  .warning-popup {
+    position: fixed;
+    width: 280px;
+    background: #0d0000;
+    border: 2px solid var(--danger);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.9), 0 0 15px rgba(255, 42, 42, 0.45);
+    z-index: 1000;
+    font-size: 0.8rem;
+    animation: popIn 0.12s ease-out;
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.85); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .popup-bar {
+    background: var(--danger);
+    color: #000000;
+    font-weight: bold;
+    padding: 4px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .popup-close {
+    background: #000000;
+    color: var(--danger);
+    border: none;
+    width: 18px;
+    height: 18px;
+    font-family: var(--font);
+    font-weight: bold;
+    cursor: pointer;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  .popup-body {
+    padding: 12px;
+    color: #ffcccc;
+    line-height: 1.45;
+  }
+
+  /* Reveal Screen */
+  #reveal-screen {
+    display: none;
+    max-width: 680px;
+    margin: 60px auto;
+    padding: 40px 28px;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 10px 35px rgba(15, 23, 42, 0.08);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    text-align: center;
+  }
+
+  body.revealed #scare-screen {
+    display: none;
+  }
+
+  body.revealed #reveal-screen {
+    display: block;
+    animation: fadeInUp 0.6s ease;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .reveal-badge {
+    display: inline-block;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 16px;
+    letter-spacing: 0.05em;
+  }
+
+  #reveal-screen h1 {
+    font-size: 1.75rem;
+    color: #0f172a;
+    margin-bottom: 16px;
+  }
+
+  #reveal-screen p {
+    color: #475569;
+    line-height: 1.75;
+    margin-bottom: 14px;
+    font-size: 0.96rem;
+  }
+
+  .works-section {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  .works-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 16px;
+  }
+
+  .works-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  .work-card {
+    display: block;
+    text-decoration: none;
+    padding: 18px 20px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #0f172a;
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .work-card:hover {
+    transform: translateY(-2px);
+    border-color: #3b82f6;
+    box-shadow: 0 6px 16px rgba(59, 130, 246, 0.12);
+  }
+
+  .work-path {
+    font-family: var(--font);
+    font-weight: 700;
+    color: #2563eb;
+    font-size: 1.05rem;
+    margin-bottom: 6px;
+  }
+
+  .work-desc {
+    font-size: 0.85rem;
+    color: #64748b;
+  }
+
+  .retry-btn {
+    margin-top: 28px;
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    color: #64748b;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+
+  .retry-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+
+  @media (max-width: 600px) {
+    .intel-grid {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+    .intel-label {
+      margin-top: 6px;
+    }
+    .eyes-wrapper {
+      gap: 24px;
+    }
+    .eye {
+      width: 90px;
+      height: 54px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="scanlines"></div>
+
+<main id="scare-screen" class="container">
+  <div id="intro-box"><span id="typewriter"></span><span class="cursor"></span></div>
+
+  <div id="stage-content" class="hidden-stage">
+    <div class="eyes-wrapper" aria-hidden="true">
+      <div class="eye"><div class="pupil"></div></div>
+      <div class="eye"><div class="pupil"></div></div>
+    </div>
+
+    <section class="intel-panel">
+      <div class="intel-header">
+        <span><span class="status-dot"></span>TARGET ENVIRONMENT CAPTURED</span>
+        <span>STATUS: OBSERVING</span>
+      </div>
+      <div class="intel-grid">
+        <div class="intel-label">CURRENT TIME</div>
+        <div class="intel-value" id="info-time">--</div>
+
+        <div class="intel-label">TIMEZONE</div>
+        <div class="intel-value" id="info-tz">--</div>
+
+        <div class="intel-label">SCREEN SIZE</div>
+        <div class="intel-value" id="info-screen">--</div>
+
+        <div class="intel-label">VIEWPORT SIZE</div>
+        <div class="intel-value" id="info-viewport">--</div>
+
+        <div class="intel-label">LANGUAGE</div>
+        <div class="intel-value" id="info-lang">--</div>
+
+        <div class="intel-label">CPU CORES</div>
+        <div class="intel-value" id="info-cores">--</div>
+
+        <div class="intel-label">USER AGENT</div>
+        <div class="intel-value" id="info-ua">--</div>
+      </div>
+      <div class="intel-footer">
+        &gt; あなたの端末情報、画面サイズ、時刻……全部見えてますよ。<br>
+        &gt; 画面をクリックするたびに監視ログが蓄積されます。
+      </div>
+    </section>
+
+    <div class="action-area">
+      <p class="hint-text" id="escape-hint">※URLを推測して辿り着いた責任を取ってください</p>
+      <button id="runaway-btn" type="button">ログを削除して立ち去る</button>
+    </div>
+  </div>
+</main>
+
+<section id="reveal-screen">
+  <div class="reveal-badge">EASTER EGG / JOKE PAGE</div>
+  <h1>冗談です。ここには何もありません。</h1>
+  <p>
+    URLを推測して辿り着いてくれたエンジニアの方、ようこそ。<br>
+    驚かせてすみませんでした！
+  </p>
+  <p>
+    先ほど表示されていたブラウザ情報・画面サイズ・現在時刻は、すべてお使いのブラウザの標準JavaScript APIでローカル表示しただけです。<br>
+    外部サーバーへの通信や個人情報の収集・記録は一切行っていませんのでご安心ください。
+  </p>
+
+  <div class="works-section">
+    <div class="works-title">せっかくなので、ちゃんとした作品も見ていきませんか？</div>
+    <div class="works-grid">
+      <a href="https://umimya3.github.io/nest-rock/" class="work-card">
+        <div class="work-path">/nest-rock/</div>
+        <div class="work-desc">作品ページへ移動する</div>
+      </a>
+
+    </div>
+  </div>
+
+  <button type="button" class="retry-btn" id="retry-btn">最初からもう一度遊ぶ</button>
+</section>
+
+<script>
+(function() {
+  const lines = [
+    "……来てしまったんですね。",
+    "このURLは誰にも教えていないはずですが。",
+    "まあいいでしょう。すべて見えていますから。"
+  ];
+
+  const typewriterEl = document.getElementById("typewriter");
+  const stageContent = document.getElementById("stage-content");
+  const runawayBtn = document.getElementById("runaway-btn");
+  const escapeHint = document.getElementById("escape-hint");
+  const pupils = document.querySelectorAll(".pupil");
+  const eyes = document.querySelectorAll(".eye");
+
+  let stageActive = false;
+  let escapeCount = 0;
+  const maxEscapes = 5;
+  let popupCount = 0;
+  const maxPopups = 12;
+  let clockTimer = null;
+
+  // 1. Typewriter effect
+  let lineIdx = 0;
+  let charIdx = 0;
+
+  function typeNext() {
+    if (lineIdx >= lines.length) {
+      activateStage();
+      return;
+    }
+
+    const currentLine = lines[lineIdx];
+    if (charIdx < currentLine.length) {
+      typewriterEl.textContent += currentLine.charAt(charIdx);
+      charIdx++;
+      setTimeout(typeNext, 55 + Math.random() * 45);
+    } else {
+      lineIdx++;
+      charIdx = 0;
+      if (lineIdx < lines.length) {
+        typewriterEl.appendChild(document.createElement("br"));
+        setTimeout(typeNext, 550);
+      } else {
+        setTimeout(typeNext, 450);
+      }
+    }
+  }
+
+  function activateStage() {
+    stageActive = true;
+    stageContent.classList.add("active");
+    populateSystemInfo();
+    clockTimer = setInterval(updateClock, 100);
+  }
+
+  // 2. Browser / Device Info (only standard JS properties)
+  function updateClock() {
+    const now = new Date();
+    const pad = (n, len = 2) => String(n).padStart(len, "0");
+    const formatted =
+      now.getFullYear() + "-" +
+      pad(now.getMonth() + 1) + "-" +
+      pad(now.getDate()) + " " +
+      pad(now.getHours()) + ":" +
+      pad(now.getMinutes()) + ":" +
+      pad(now.getSeconds()) + "." +
+      pad(now.getMilliseconds(), 3);
+    document.getElementById("info-time").textContent = formatted;
+  }
+
+  function updateViewport() {
+    document.getElementById("info-viewport").textContent =
+      window.innerWidth + " x " + window.innerHeight + " px (DPR: " + (window.devicePixelRatio || 1) + ")";
+  }
+
+  function populateSystemInfo() {
+    updateClock();
+    updateViewport();
+
+    let tz = "Unknown";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Unknown";
+    } catch (e) {}
+
+    document.getElementById("info-tz").textContent = tz;
+    document.getElementById("info-screen").textContent =
+      window.screen.width + " x " + window.screen.height + " px (Color: " + window.screen.colorDepth + "-bit)";
+    document.getElementById("info-lang").textContent =
+      (navigator.languages && navigator.languages.join(", ")) || navigator.language || "Unknown";
+    document.getElementById("info-cores").textContent =
+      navigator.hardwareConcurrency ? navigator.hardwareConcurrency + " threads" : "Restricted";
+    document.getElementById("info-ua").textContent = navigator.userAgent || "Unknown";
+  }
+
+  window.addEventListener("resize", function() {
+    if (stageActive) {
+      updateViewport();
+    }
+  });
+
+  // 3. Eyes tracking pointer
+  function moveEyes(clientX, clientY) {
+    if (!stageActive) return;
+
+    eyes.forEach(function(eye, index) {
+      const rect = eye.getBoundingClientRect();
+      const eyeCenterX = rect.left + rect.width / 2;
+      const eyeCenterY = rect.top + rect.height / 2;
+
+      const dx = clientX - eyeCenterX;
+      const dy = clientY - eyeCenterY;
+      const angle = Math.atan2(dy, dx);
+
+      const maxRadiusX = rect.width * 0.25;
+      const maxRadiusY = rect.height * 0.22;
+      const dist = Math.min(1, Math.hypot(dx, dy) / 220);
+
+      const moveX = Math.cos(angle) * maxRadiusX * dist;
+      const moveY = Math.sin(angle) * maxRadiusY * dist;
+
+      pupils[index].style.transform =
+        "translate(calc(-50% + " + moveX.toFixed(1) + "px), calc(-50% + " + moveY.toFixed(1) + "px))";
+    });
+  }
+
+  document.addEventListener("mousemove", function(e) {
+    moveEyes(e.clientX, e.clientY);
+  });
+
+  document.addEventListener("touchmove", function(e) {
+    if (e.touches && e.touches[0]) {
+      moveEyes(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: true });
+
+  // 4. Runaway button
+  function evadeButton() {
+    if (!stageActive) return;
+    if (escapeCount >= maxEscapes) return;
+
+    escapeCount++;
+    runawayBtn.classList.add("escaped");
+
+    const btnW = runawayBtn.offsetWidth || 220;
+    const btnH = runawayBtn.offsetHeight || 48;
+    const margin = 20;
+
+    const maxX = Math.max(margin, window.innerWidth - btnW - margin);
+    const maxY = Math.max(margin, window.innerHeight - btnH - margin);
+
+    const nextX = margin + Math.random() * (maxX - margin);
+    const nextY = margin + Math.random() * (maxY - margin);
+
+    runawayBtn.style.left = nextX + "px";
+    runawayBtn.style.top = nextY + "px";
+
+    const taunts = [
+      "逃がしませんよ？",
+      "まだ押せません",
+      "どこへ行くつもりですか",
+      "無駄な抵抗です",
+      "……しつこいですね。押してもいいですよ"
+    ];
+
+    if (escapeCount < maxEscapes) {
+      runawayBtn.textContent = taunts[escapeCount - 1];
+      escapeHint.textContent = "逃走検知 (" + escapeCount + " / " + maxEscapes + ")";
+    } else {
+      runawayBtn.textContent = taunts[maxEscapes - 1];
+      runawayBtn.classList.add("surrendered");
+      escapeHint.textContent = "もう逃げません。押して確かめてください。";
+    }
+  }
+
+  runawayBtn.addEventListener("mouseenter", function() {
+    if (escapeCount < maxEscapes) {
+      evadeButton();
+    }
+  });
+
+  runawayBtn.addEventListener("touchstart", function(e) {
+    if (escapeCount < maxEscapes) {
+      e.preventDefault();
+      evadeButton();
+    }
+  });
+
+  runawayBtn.addEventListener("click", function(e) {
+    e.stopPropagation();
+    if (escapeCount < maxEscapes) {
+      evadeButton();
+    } else {
+      triggerReveal();
+    }
+  });
+
+  // 5. Warning popups on click
+  const warningMessages = [
+    { title: "SYSTEM ALERT", body: "UNAUTHORIZED URL DISCOVERY DETECTED. LOGGING SESSION..." },
+    { title: "WATCHDOG.JS", body: "DevToolsの使用有無を監視しています。（嘘ではありません…たぶん）" },
+    { title: "TRACE PROGRESS", body: "接続元のブラウザプロファイルを照合中... [87%]" },
+    { title: "ACCESS VIOLATION", body: "許可されていない好奇心を検知しました。クリックするほど増えます。" },
+    { title: "MEMORY DUMP", body: "0x00F4A2: 逃げようとしても無駄です。画面上のボタンを追い詰めてください。" },
+    { title: "KERNEL WARNING", body: "これ以上クリックすると画面が警告で埋まります。" }
+  ];
+
+  function createPopup(clickX, clickY) {
+    if (!stageActive) return;
+
+    const existing = document.querySelectorAll(".warning-popup");
+    if (existing.length >= maxPopups) {
+      existing[0].remove();
+    }
+
+    popupCount++;
+    const msg = warningMessages[(popupCount - 1) % warningMessages.length];
+
+    const popup = document.createElement("div");
+    popup.className = "warning-popup";
+
+    const bar = document.createElement("div");
+    bar.className = "popup-bar";
+
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = "⚠ " + msg.title + " #" + popupCount;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "popup-close";
+    closeBtn.type = "button";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", function(ev) {
+      ev.stopPropagation();
+      popup.remove();
+    });
+
+    bar.appendChild(titleSpan);
+    bar.appendChild(closeBtn);
+
+    const body = document.createElement("div");
+    body.className = "popup-body";
+    body.textContent = msg.body;
+
+    popup.appendChild(bar);
+    popup.appendChild(body);
+
+    const popW = 280;
+    const popH = 120;
+    const margin = 12;
+
+    let left = clickX ? clickX - popW / 2 + (Math.random() * 80 - 40) : Math.random() * (window.innerWidth - popW);
+    let top = clickY ? clickY - popH / 2 + (Math.random() * 80 - 40) : Math.random() * (window.innerHeight - popH);
+
+    left = Math.max(margin, Math.min(window.innerWidth - popW - margin, left));
+    top = Math.max(margin, Math.min(window.innerHeight - popH - margin, top));
+
+    popup.style.left = left + "px";
+    popup.style.top = top + "px";
+
+    popup.addEventListener("click", function(ev) {
+      ev.stopPropagation();
+    });
+
+    document.body.appendChild(popup);
+  }
+
+  document.addEventListener("click", function(e) {
+    if (!stageActive) return;
+    if (document.body.classList.contains("revealed")) return;
+    createPopup(e.clientX, e.clientY);
+  });
+
+  // 6. Reveal the joke
+  function triggerReveal() {
+    stageActive = false;
+    if (clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+    document.querySelectorAll(".warning-popup").forEach(function(el) {
+      el.remove();
+    });
+    document.body.classList.add("revealed");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  document.getElementById("retry-btn").addEventListener("click", function() {
+    location.reload();
+  });
+
+  // Start
+  setTimeout(typeNext, 600);
+})();
+</script>
+</body>
+</html>
