@@ -48,7 +48,7 @@
     <div class="vhead">口形入力</div>
     <div id="detect"><div class="dlabel">検知</div><div id="kana">－</div></div>
     <div id="videoWrap"><video id="video" playsinline muted></video></div>
-    <div id="status">カメラ未開始。「入力開始」を押してね</div>
+    <div id="status">カメラ未開始。ツールバーの「ビデオ開始」を押してね</div>
     <div id="chargeTrack"><div id="chargeFill"></div></div>
     <div class="btns">
       <button id="startBtn">入力開始</button>
@@ -79,12 +79,31 @@
       <button onclick="window.__dbg.baseline()">平常顔(R)</button><br>
       <button onclick="window.__dbg.gauge(100)">ご機嫌MAX</button>
       <button onclick="window.__dbg.gauge(0)">ご機嫌0</button><br>
-      <button onclick="window.__dbg.skip(50)">連打へスキップ</button>
-      <button onclick="window.__dbg.skip(66)">終了へスキップ</button><br>
+      <button onclick="window.__dbg.skip(77)">連打へスキップ</button>
+      <button onclick="window.__dbg.skip(84)">終了へスキップ</button><br>
       <span id="debugInfo"></span>
     </div>
-    <button id="bossBtn" style="position:absolute;left:150px;bottom:58px;z-index:5">👔 上司切替</button>
+    <div id="settingsBox" style="display:none;position:absolute;right:12px;bottom:58px;z-index:7;background:rgba(10,10,14,.94);border:1px solid #555;border-radius:10px;padding:12px 14px;font-size:14px;line-height:2;color:#eee;width:310px">
+      <b>⚙ 設定（現地調整用）</b><button id="settingsClose" style="float:right">閉じる</button><br>
+      お辞儀の下がり幅 <span id="setBowThreshVal"></span><br>
+      <input id="setBowThresh" type="range" min="0.02" max="0.15" step="0.01" style="width:100%"><br>
+      お辞儀の保持時間 <span id="setBowHoldVal"></span><br>
+      <input id="setBowHold" type="range" min="500" max="5000" step="250" style="width:100%"><br>
+      「はーい」保持時間（あ・い各） <span id="setHaiHoldVal"></span><br>
+      <input id="setHaiHold" type="range" min="1000" max="5000" step="250" style="width:100%"><br>
+      判定窓の甘さ <span id="setJudgeScaleVal"></span><br>
+      <input id="setJudgeScale" type="range" min="0.5" max="2" step="0.1" style="width:100%"><br>
+      音量 <span id="setVolumeVal"></span><br>
+      <input id="setVolume" type="range" min="0" max="1.5" step="0.05" style="width:100%"><br>
+      ご機嫌ゲージ増減 <span id="setGaugeScaleVal"></span><br>
+      <input id="setGaugeScale" type="range" min="0.5" max="2" step="0.1" style="width:100%"><br>
+      <label><input id="setBoost" type="checkbox"> 激甘ブースト（口形判定を緩める）</label><br>
+      <button id="settingsReset">既定値に戻す</button>
+      <span style="color:#9a9aa5;font-size:12px">設定はこの端末に保存されます</span>
+    </div>
+    <!-- 左下の入力開始ボタンは廃止（ツールバーの「ビデオ開始」で開始）
     <button id="camBtn" style="position:absolute;left:12px;bottom:58px;z-index:5">📹 入力開始</button>
+    -->
     <!-- ランキング入力ウィンドウは廃止（内部自動保存）
     <div id="rankBox" style="display:none;position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(20,16,28,.95);border:2px solid #ffd75e;border-radius:14px;padding:16px 20px;text-align:center">
       <div style="font-weight:bold;font-size:18px;margin-bottom:10px">ランキングに名前を残す？</div>
@@ -501,21 +520,54 @@ const FRAME_X = 215;
 const LANE_Y = 405;
 const PX_PER_SEC = 230;
 
-const GOOD_WINDOW_SEC = 0.20;
+const EXCELLENT_WINDOW_SEC = 0.10; // 優：±100ms
+const GOOD_WINDOW_SEC = 0.20; // 良：±200ms（可は±350ms）
 const HIT_WINDOW_SEC = 0.35;
 const MINE_WINDOW_SEC = 0.6;
-const GAME_END_SEC = 68;
+const GAME_END_SEC = 86; // 譜面86秒＋導入約13.5秒＝約100秒（表記は約99秒）
 
 const CHARGE_MS_MAX = 420;
 const TONGUE_THRESH = 0.3;
-const TITLE_GUARD_MS = 1500;
-const BOW_DELTA_THRESH = 0.06;
-const BOW_HOLD_MS = 200;
+const TITLE_GUARD_MS = 2000; // タイトル表示直後の誤発火防止
+const INTRO_MS = 13500; // お辞儀/Enter後、上司の説明（導入、音声付き）約13.5秒。ノーツは流れない
+const USERS_BTN = {x:340, y:492, w:110, h:48}; // 中心x=340のツールバー「参加者」
+const PARTICIPANTS_PANEL = {x:640, y:42, w:308, h:252};
+const EXIT_BTN = {x:862, y:502, w:84, h:28};
+const VIDEO_BTN = {x:214, y:492, w:110, h:48}; // 中心x=214のツールバー「ビデオ」
+const BOW_DELTA_THRESH = 0.06; // 顔中心が平常位置から画面高さの6%以上下がること
+const BOW_HOLD_MS = 3000; // 頭を下げて3秒保持で開始（誤検知防止）
+const BOW_ARM_BAND = 0.02; // 平常位置とみなす帯
+const BOW_ARM_STABLE_MS = 800; // 平常位置で安定してからでないとお辞儀判定を有効化しない
 const BOW_COOLDOWN_MS = 2000;
+const HAI_HOLD_MS = 3000; // 「はーーい」開始：あ3秒保持→い3秒保持（タイトル限定）
+const HAI_GAP_GRACE_MS = 600; // 保持中の短い途切れは進捗を消さない
+const HAI_TRANSITION_MS = 2000; // あ完了後、い開始までの猶予
 const RANKING_STORAGE_KEY = "taikoRankingV1";
+const SETTINGS_BTN = {x:805, y:492, w:76, h:48}; // リアクション隣の歯車「設定」
+const SETTINGS_STORAGE_KEY = "taikoSettingsV1";
+const ATTRACT_AFTER_MS = 20000; // タイトルで顔・操作がこの時間なければ呼び込み（アトラクト）
+const COMBO_MILESTONES = [5, 10, 15, 20, 30, 40, 50]; // コンボ節目の虹色演出
+// 現地調整用設定。既定値は従来値（開かなければ今まで通り）
+const SETTINGS_DEFAULTS = {bowThresh:BOW_DELTA_THRESH, bowHoldMs:BOW_HOLD_MS, haiHoldMs:HAI_HOLD_MS, judgeScale:1, volume:1, gaugeScale:1};
+let settings = Object.assign({}, SETTINGS_DEFAULTS);
+try{
+  const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "null");
+  if(savedSettings) for(const k in SETTINGS_DEFAULTS){
+    if(typeof savedSettings[k] === "number" && isFinite(savedSettings[k])) settings[k] = savedSettings[k];
+  }
+}catch(e){}
+// 保存値が壊れていても開始不能にならないよう、各設定をスライダー範囲にクランプ
+settings.bowThresh = Math.max(0.02, Math.min(0.15, settings.bowThresh));
+settings.bowHoldMs = Math.max(500, Math.min(5000, settings.bowHoldMs));
+settings.haiHoldMs = Math.max(1000, Math.min(5000, settings.haiHoldMs));
+settings.judgeScale = Math.max(0.5, Math.min(2, settings.judgeScale));
+settings.volume = Math.max(0, Math.min(1.5, settings.volume));
+settings.gaugeScale = Math.max(0.5, Math.min(2, settings.gaugeScale));
+function saveSettings(){ try{ localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings)); }catch(e){} }
+function voiceVolume(){ return Math.max(0, Math.min(1, 0.9 * settings.volume)); }
 
 const MOODS = ["激怒","怒り","不機嫌","ちょい不機嫌","普通","ご機嫌","超ご機嫌","恍惚","成仏"];
-const VOICE_TIMES = [4,13,22,30,40,48,52,63];
+const VOICE_TIMES = [4,14,24,34,50,62,79,84.5];
 
 const canvas = $("game");
 const ctx = canvas.getContext("2d");
@@ -529,7 +581,8 @@ const bossImgOssan = new Image();
 const bossImgBeauty = new Image();
 bossImgBeauty.src = "assets/boss-beauty.webp";
 let bossImg = bossImgOssan;
-bossImgOssan.src = "assets/boss-ossan.webp";
+function bossName(){ return bossImg === bossImgBeauty ? "女上司" : "部長"; }
+bossImgOssan.src = "assets/boss-ossan-photoreal.webp";
 
 let audioCtx = null;
 function ensureAudio(){
@@ -547,7 +600,7 @@ function tone(freq, dur, type, vol, delay, slideTo){
   o.type = type || "sine";
   o.frequency.setValueAtTime(freq, t0);
   if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
-  g.gain.setValueAtTime(vol || 0.12, t0);
+  g.gain.setValueAtTime(Math.max(0.0001, (vol || 0.12) * settings.volume), t0);
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
   o.connect(g);
   g.connect(audioCtx.destination);
@@ -581,7 +634,7 @@ let bgmNextAt = 0;
 function bgmTick(){
   if(state !== "playing" || !audioCtx) return;
   const nowT = gameTime();
-  const bpm = (nowT >= 52 && nowT <= 62) ? 212 : 184; // 連打で加速
+  const bpm = (nowT >= 79 && nowT <= 84) ? 212 : 184; // 連打で加速
   const stepMs = 60000 / bpm / 2;
   const nowMs = performance.now();
   if(bgmNextAt < nowMs) bgmNextAt = nowMs;
@@ -606,18 +659,23 @@ function buildChart(){
   const don = t => notes.push({t, type:"don", hit:false, missed:false});
   const ka  = t => notes.push({t, type:"ka", hit:false, missed:false});
   const mine= t => notes.push({t, type:"mine", hit:false, missed:false, done:false});
-  // 序盤 4〜20秒：すごい単発（チュートリアル兼キャリブレーション）
+  // 序盤 4〜19秒：すごい単発6個（3秒おき。チュートリアル兼キャリブレーション）
   [4,7,10,13,16,19].forEach(don);
-  // 中盤前半 21〜31秒：すごい／さすが交互（2.5秒おき）
-  let t = 21;
-  for(const s of ["don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 2.5; }
-  // 中盤 33〜37秒：短いスマイル（記念写真の予行演習）
-  notes.push({t:33, type:"renda", end:37, count:0, done:false, short:true});
-  // 中盤後半 39〜49秒：交互再開
-  t = 39;
-  for(const s of ["don","ka","don","ka","don"]){ (s === "don" ? don : ka)(t); t += 2.5; }
-  // 終盤 52〜62秒：連打バー
-  notes.push({t:52, type:"renda", end:62, count:0, done:false});
+  // 中盤前半 22〜37.75秒：すごい／さすが交互8個（2.25秒おき）
+  let t = 22;
+  for(const s of ["don","ka","don","ka","don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 2.25; }
+  // 中盤 40〜44秒：短いスマイル（記念写真の予行演習）
+  notes.push({t:40, type:"renda", end:44, count:0, done:false, short:true});
+  // 中盤後半 46〜64秒：交互10個（2秒おき）
+  t = 46;
+  for(const s of ["don","ka","don","ka","don","ka","don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 2; }
+  // 終盤前 65.75〜71秒：交互4個（1.75秒おき。終盤は難しめに密度を上げる）
+  t = 65.75;
+  for(const s of ["don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 1.75; }
+  // 終盤ラッシュ 72.75〜77.25秒：交互4個（1.5秒おき）※単発ノーツ合計32個
+  for(const s of ["don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 1.5; }
+  // 終盤 79〜84秒：連打バー（約5秒）
+  notes.push({t:79, type:"renda", end:84, count:0, done:false});
   return notes;
 }
 
@@ -642,43 +700,80 @@ const BOSS_VOICE_F = [
   "assets/voice/bossf-08.mp3"
 ];
 
+const INTRO_VOICE = [
+  "assets/voice/boss-intro-01.mp3",
+  "assets/voice/boss-intro-02.mp3",
+  "assets/voice/boss-intro-03.mp3",
+  "assets/voice/boss-intro-04.mp3",
+  "assets/voice/boss-intro-05.mp3",
+];
+const INTRO_VOICE_F = [
+  "assets/voice/bossf-intro-01.mp3",
+  "assets/voice/bossf-intro-02.mp3",
+  "assets/voice/bossf-intro-03.mp3",
+  "assets/voice/bossf-intro-04.mp3",
+  "assets/voice/bossf-intro-05.mp3",
+];
+
 const LINES = [
-  [0,"月一面談開始。俺のご機嫌＝君の評価だ"],
+  [0,"ボーナス査定面談開始。俺のご機嫌＝君のボーナスだ"],
   [4,"昨日ゴルフでベストスコア出てさ〜"],
-  [13,"君は俺の若い頃に似てるな〜"],
-  [22,"今期の売上V字回復、俺のおかげかな？"],
-  [30,"君の評価、俺が決めてるからね（圧）"],
-  [33,"ちょっと笑ってみて。ほら、笑顔！"],
-  [40,"この面談、録画してるからね"],
-  [48,"もっと！もっと褒めなさい！！"],
-  [52,"最後に記念写真撮るぞ！笑え！笑え！"],
-  [63,"……よし、面談終了。帰ってよし！"],
+  [14,"君は俺の若い頃に似てるな〜"],
+  [24,"今期の売上V字回復、俺のおかげかな？"],
+  [34,"君の評価、俺が決めてるからね（圧）"],
+  [40,"ちょっと笑ってみて。ほら、笑顔！"],
+  [50,"この面談、録画してるからね"],
+  [62,"もっと！もっと褒めなさい！！"],
+  [79,"最後に記念写真撮るぞ！笑え！笑え！"],
+  [84.5,"……よし、面談終了。帰ってよし！"],
 ];
 
 const LINES_F = [
-  [0,"月一面談開始。私のご機嫌＝あなたの評価よ"],
+  [0,"ボーナス査定面談開始。私のご機嫌＝あなたのボーナスよ"],
   [4,"昨日、ゴルフでベストスコア出たの"],
-  [13,"あなた、私の若い頃に似てるわね"],
-  [22,"売上V字回復、私のおかげかしら？"],
-  [30,"あなたの評価、私が決めてるからね"],
-  [33,"ちょっと笑ってみて。ほら、笑顔！"],
-  [40,"この面談、録画してるからね"],
-  [48,"もっと！もっと褒めなさい！"],
-  [52,"最後に記念写真撮るわよ！笑って！"],
-  [63,"……よし、面談終了。帰っていいわよ"],
+  [14,"あなた、私の若い頃に似てるわね"],
+  [24,"売上V字回復、私のおかげかしら？"],
+  [34,"あなたの評価、私が決めてるからね"],
+  [40,"ちょっと笑ってみて。ほら、笑顔！"],
+  [50,"この面談、録画してるからね"],
+  [62,"もっと！もっと褒めなさい！"],
+  [79,"最後に記念写真撮るわよ！笑って！"],
+  [84.5,"……よし、面談終了。帰っていいわよ"],
+];
+
+// 導入（参加直後、上司が説明する約10秒）。[開始秒, セリフ]
+const INTRO_LINES = [
+  [0,   "ボーナス査定面談を始める"],
+  [2.2, "俺のご機嫌＝君のボーナスだ"],
+  [5.1, "タイミングよく「すごい」「さすが」と言うんだぞ"],
+  [8.5, "大きくはっきり言わないと伝わらんぞ"],
+  [11.2,"では、面談を始めるか"],
+];
+const INTRO_LINES_F = [
+  [0,   "ボーナス査定面談を始めるわよ"],
+  [2.2, "私のご機嫌＝あなたのボーナスよ"],
+  [5.1, "タイミングよく「すごい」「さすが」と言ってね"],
+  [8.5, "大きくはっきり言わないと伝わらないわよ"],
+  [11.2,"では、面談を始めるわよ"],
 ];
 
 /* =========================================================
    4. ゲーム状態・ランキング
 ========================================================= */
-let state = "title"; // title | playing | result
+let state = "title"; // title | joining | playing | result
 let titleGuardUntil = 0;
+let joiningUntil = 0;
+let joiningStartAt = 0;
+let introLineIdx = -1;
+let introAudio = null;
+let participantsOpen = false;
+let settingsOpen = false;
 let chart = [];
 let startAt = 0;
 let gauge = 30;
 let combo = 0;
 let maxCombo = 0;
-let counts = {ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
+let counts = {yuu:0, ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
 let judgeText = "";
 let judgeUntil = 0;
 let judgeAt = 0;
@@ -693,8 +788,14 @@ let mileText = "";
 let mileUntil = 0;
 let mileAt = 0;
 let voiceIdx = 0;
+let hitPops = []; // 良判定「きゅん！」ポップ {text,x,y,at}
+let autoBoostActive = false; // 序盤キャリブレーションで自動ONした激甘ブースト
+let autoBoostDone = false; // 自動判定は1プレイ1回まで（手動切替後は再発動しない）
+let lastFaceSeenAt = performance.now(); // アトラクト用：最後にカメラで顔を見た時刻
+let lastInputAt = performance.now(); // アトラクト用：最後のキー/クリック操作時刻
 
 function burst(x, y, color, n){
+  if(particles.length > 600) particles.splice(0, particles.length - 600);
   for(let i = 0; i < n; i++){
     const a = Math.random() * Math.PI * 2;
     const sp = 2 + Math.random() * 5;
@@ -713,6 +814,42 @@ function pushReaction(emoji){
   });
 }
 
+function pushHitPop(text){
+  hitPops.push({text, x:FRAME_X + 96 + Math.random() * 70, y:LANE_Y - 128, at:performance.now()});
+  if(hitPops.length > 6) hitPops.shift();
+}
+
+function checkComboMilestone(){
+  if(!COMBO_MILESTONES.includes(combo)) return;
+  mileText = combo + " コンボ！！";
+  mileAt = performance.now();
+  mileUntil = mileAt + 1200;
+  flashFx = Math.max(flashFx, 1.5);
+  ["#ff5252","#ffd75e","#42a5f5","#7ee787","#e8dcff"].forEach((c, i) =>
+    burst(FRAME_X + (i - 2) * 46, LANE_Y - 70, c, 22));
+  if(combo >= 10) SE.kyuin();
+}
+
+function checkEarlyCalibration(){
+  // 序盤単発（4〜19秒）で判定が弱い人を自動で激甘ブーストへ救済する。
+  // 数値バランス（譜面・ゲージ・称号）は変えず、口形判定の閾値だけ緩める。
+  if(state !== "playing" || core.boost || autoBoostDone) return;
+  const early = chart.filter(n => n.type === "don" && n.t <= 19);
+  const resolved = early.filter(n => n.hit || n.missed).length;
+  const hits = early.filter(n => n.hit).length;
+  const weak = (resolved >= 3 && hits === 0) ||
+               (resolved >= 4 && hits <= 1) ||
+               (resolved >= 6 && hits <= 2);
+  if(!weak) return;
+  autoBoostDone = true;
+  autoBoostActive = true;
+  setBoostState(true); // 設定メニューのチェック・ブーストボタンとも同期
+  mileText = "上司が耳を澄ました！判定が甘くなった";
+  mileAt = performance.now();
+  mileUntil = mileAt + 1800;
+  setStatus("序盤キャリブレーション：激甘ブーストを自動ON");
+}
+
 function loadRanking(){
   try{ return JSON.parse(localStorage.getItem(RANKING_STORAGE_KEY) || "[]"); }catch(e){ return []; }
 }
@@ -728,12 +865,16 @@ function saveRankingAuto(){
 }
 
 function toTitle(){
+  if(introAudio){ introAudio.pause(); introAudio = null; }
   state = "title";
+  if(autoBoostActive){ autoBoostActive = false; setBoostState(false); } // 自動ブーストは次の人に持ち越さない
+  lastInputAt = performance.now(); // 戻った直後はアトラクトにしない
+  joiningUntil = 0;
+  participantsOpen = false;
   titleGuardUntil = performance.now() + TITLE_GUARD_MS;
 }
 
-function startGame(){
-  ensureAudio();
+function resetGame(){
   chart = buildChart();
   voiceIdx = 0;
   gauge = 30;
@@ -741,12 +882,43 @@ function startGame(){
   ghostGauge = 30;
   milestonesHit = {};
   floatingReactions = [];
+  particles = [];
+  hitPops = [];
+  autoBoostDone = false;
+  if(autoBoostActive){ autoBoostActive = false; setBoostState(false); }
   combo = 0;
   maxCombo = 0;
-  counts = {ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
-  startAt = performance.now();
+  counts = {yuu:0, ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
   bgmStep = 0;
   bgmNextAt = 0;
+}
+
+// お辞儀/Enterで会議に参加。上司の説明（導入約10秒、ノーツなし）のあと譜面開始
+function beginJoin(){
+  if(state !== "title") return;
+  ensureAudio();
+  resetGame();
+  participantsOpen = false;
+  state = "joining";
+  joiningStartAt = performance.now();
+  joiningUntil = joiningStartAt + INTRO_MS;
+  introLineIdx = -1;
+}
+
+function introElapsedSec(){
+  return (performance.now() - joiningStartAt) / 1000;
+}
+
+function currentIntroLine(){
+  const lines = bossImg === bossImgBeauty ? INTRO_LINES_F : INTRO_LINES;
+  let line = lines[0][1];
+  for(const [t, text] of lines){ if(introElapsedSec() >= t) line = text; }
+  return line;
+}
+
+function startGame(){
+  ensureAudio();
+  startAt = performance.now();
   state = "playing";
 }
 
@@ -755,9 +927,9 @@ function gameTime(){
 }
 
 function rankOf(){
-  if(gauge >= 90) return ["S","伝説の太鼓持ち","上司が成仏し、ハンコを貰って華金の街へダッシュ！"];
-  if(gauge >= 65) return ["A","模範的イエスマン","無事、定時退社成功！"];
-  if(gauge >= 40) return ["B","愛想笑いレベル","なんとか退社。でも来週の飲み会に誘われる。"];
+  if(gauge >= 90) return ["S","伝説の太鼓持ち","上司が成仏し、ボーナス査定は最高評価！"];
+  if(gauge >= 65) return ["A","模範的イエスマン","ボーナス満額！査定面談、大成功！"];
+  if(gauge >= 40) return ["B","愛想笑いレベル","ボーナスは出た。でも飲み会に誘われる。"];
   return ["C","明日から休日出勤","上司「君、ちょっと会議室来ようか」"];
 }
 
@@ -774,11 +946,18 @@ function rendaHit(){
   if(!renda) return;
   renda.count++;
   counts.renda++;
-  gauge = Math.min(100, gauge + 0.7);
+  gauge = gauge + 0.7 * settings.gaugeScale;
   combo++;
   maxCombo = Math.max(maxCombo, combo);
+  checkComboMilestone();
   SE.ka();
   bossShake = 6;
+  // 笑顔入力が入ったことが分かる反応（カウントポップ＋ハート＋バースト）
+  burst(FRAME_X, LANE_Y, "#ff8fb5", 26);
+  burst(FRAME_X, LANE_Y - 24, "#ffd75e", 16);
+  pushHitPop("笑顔 " + renda.count + " 💗");
+  pushReaction("💗");
+  flashFx = Math.max(flashFx, 0.8);
 }
 
 function judge(kind){ // kind: don | ka
@@ -791,7 +970,7 @@ function judge(kind){ // kind: don | ka
   if(mineNote){
     mineNote.done = true;
     counts.mineNg++;
-    gauge = Math.max(0, gauge - 10);
+    gauge = Math.max(0, gauge - 10 * settings.gaugeScale);
     combo = 0;
     judgeText = "やります！と言ってしまった…";
     judgeUntil = performance.now() + 1400;
@@ -807,33 +986,64 @@ function judge(kind){ // kind: don | ka
     const d = Math.abs(now - n.t);
     if(d < bestDiff){ bestDiff = d; best = n; }
   }
-  if(best && bestDiff <= HIT_WINDOW_SEC){
+  if(best && bestDiff <= HIT_WINDOW_SEC * settings.judgeScale){
     best.hit = true;
-    const ryou = bestDiff <= GOOD_WINDOW_SEC;
-    counts[ryou ? "ryou" : "ka"]++;
-    gauge = Math.min(100, gauge + (ryou ? 4 : 2.5));
+    const yuu = bestDiff <= EXCELLENT_WINDOW_SEC * settings.judgeScale;
+    const ryou = !yuu && bestDiff <= GOOD_WINDOW_SEC * settings.judgeScale;
+    counts[yuu ? "yuu" : ryou ? "ryou" : "ka"]++;
+    // 優は良より少しだけ多く（+4.5）。称号バランスを大きく変えない範囲
+    gauge = gauge + (yuu ? 4.5 : ryou ? 4 : 2.5) * settings.gaugeScale;
     combo++;
     maxCombo = Math.max(maxCombo, combo);
-    judgeText = ryou ? "良" : "可";
+    judgeText = yuu ? "優" : ryou ? "良" : "可";
     judgeUntil = performance.now() + 700;
     judgeAt = performance.now();
     if(kind === "don") SE.don(); else SE.ka();
-    bossShake = ryou ? 14 : 8;
-    burst(FRAME_X, LANE_Y, kind === "don" ? "#ff5252" : "#42a5f5", ryou ? 36 : 18);
-    burst(FRAME_X, LANE_Y, "#ffd75e", ryou ? 18 : 8);
-    pushReaction(ryou ? (kind === "don" ? "👏" : "✨") : "👍");
-    if(ryou) flashFx = 1;
+    bossShake = yuu ? 24 : ryou ? 18 : 8;
+    burst(FRAME_X, LANE_Y, kind === "don" ? "#ff5252" : "#42a5f5", yuu ? 96 : ryou ? 72 : 28);
+    burst(FRAME_X, LANE_Y, "#ffd75e", yuu ? 48 : ryou ? 36 : 12);
+    if(yuu || ryou){
+      burst(FRAME_X, LANE_Y - 30, "#ff8fb5", yuu ? 40 : 28);
+      burst(FRAME_X, LANE_Y, "#ffffff", yuu ? 28 : 18);
+      pushHitPop(yuu
+        ? ["優！きゅん！💘","優！刺さった！✨","優！きゅいん！","優！ご機嫌↑↑↑"][combo % 4]
+        : ["きゅん！💘","刺さった！✨","きゅいん！","ご機嫌↑↑"][combo % 4]);
+      pushReaction("💘");
+      pushReaction("✨");
+      if(yuu) pushReaction("🌟");
+      flashFx = yuu ? 1.9 : 1.4;
+    }
+    pushReaction(yuu ? "🌟" : ryou ? (kind === "don" ? "👏" : "✨") : "👍");
+    checkComboMilestone();
+    checkEarlyCalibration();
   }
 }
 
 function update(){
+  if(state === "joining"){
+    const lines = bossImg === bossImgBeauty ? INTRO_LINES_F : INTRO_LINES;
+    let idx = 0;
+    lines.forEach(([t], i) => { if(introElapsedSec() >= t) idx = i; });
+    if(idx !== introLineIdx){
+      introLineIdx = idx;
+      const src = (bossImg === bossImgBeauty ? INTRO_VOICE_F : INTRO_VOICE)[idx];
+      if(src){
+        if(introAudio) introAudio.pause();
+        introAudio = new Audio(src);
+        introAudio.volume = voiceVolume();
+        introAudio.play().catch(() => {});
+      }
+    }
+    if(performance.now() >= joiningUntil) startGame();
+    return;
+  }
   if(state !== "playing") return;
   const now = gameTime();
   while(voiceIdx < VOICE_TIMES.length && now >= VOICE_TIMES[voiceIdx]){
     const voiceSrc = (bossImg === bossImgBeauty ? BOSS_VOICE_F : BOSS_VOICE)[voiceIdx];
     if(voiceSrc){
       const a = new Audio(voiceSrc);
-      a.volume = 0.9;
+      a.volume = voiceVolume();
       a.play().catch(() => {});
     }
     voiceIdx++;
@@ -842,24 +1052,26 @@ function update(){
     if(n.type === "mine" && !n.done && now > n.t + MINE_WINDOW_SEC){
       n.done = true;
       counts.mineOk++;
-      gauge = Math.min(100, gauge + 4);
+      gauge = gauge + 4 * settings.gaugeScale;
       judgeText = "回避成功（無言）";
       judgeUntil = performance.now() + 1000;
       SE.mineOk();
     }
-    if((n.type === "don" || n.type === "ka") && !n.hit && !n.missed && now > n.t + HIT_WINDOW_SEC){
+    if((n.type === "don" || n.type === "ka") && !n.hit && !n.missed && now > n.t + HIT_WINDOW_SEC * settings.judgeScale){
       n.missed = true;
       counts.fuka++;
-      gauge = Math.max(0, gauge - 1);
+      gauge = Math.max(0, gauge - 1 * settings.gaugeScale);
       combo = 0;
       judgeText = "不可";
       judgeUntil = performance.now() + 700;
       judgeAt = performance.now();
       SE.miss();
+      checkEarlyCalibration();
     }
   }
   if(now >= GAME_END_SEC){
     state = "result";
+    setSettingsOpen(false);
     SE.fanfare();
     for(let i = 0; i < 5; i++){
       burst(150 + i * 165, 120, ["#ffd75e","#ff5252","#42a5f5","#7ee787","#e8dcff"][i], 40);
@@ -900,13 +1112,17 @@ function drawMirroredVideoTile(x, y, w, h, radius, fallbackColor){
   roundRect(x, y, w, h, radius);
   ctx.clip();
   const vid = $("video");
-  if(vid && vid.videoWidth){
+  if(cameraOn && vid && vid.videoWidth){
     ctx.translate(x + w, y);
     ctx.scale(-1, 1);
     ctx.drawImage(vid, 0, 0, w, h);
   } else {
     ctx.fillStyle = fallbackColor;
     ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#9a9aa5";
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ビデオはオフです", x + w / 2, y + h / 2);
   }
   ctx.restore();
 }
@@ -979,7 +1195,7 @@ function drawHeader(){
   ctx.fillStyle = "#e8e8ec";
   ctx.font = "15px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("月一面談（1on1）  |  部長が画面を共有しています", 14, 22);
+  ctx.fillText("ボーナス査定面談  |  " + bossName() + "が画面を共有しています", 14, 22);
 
   // 暗号化シールド＋通信状態＋経過時間
   ctx.save();
@@ -1004,21 +1220,31 @@ function drawHeader(){
     ctx.fillStyle = "#3fb950";
     ctx.fillRect(396 + b * 4.5, 22 - (b + 1) * 3, 3, (b + 1) * 3);
   }
-  ctx.fillStyle = "#b8b8c4";
-  ctx.font = "12px sans-serif";
-  if(state === "playing"){
-    const sec = Math.max(0, Math.floor(gameTime()));
+  if(state === "playing" || state === "joining"){
+    // 残り時間（導入＋譜面＝約99秒カウントダウン）を大きく表示。経過は小さく添える
+    const remainRaw = state === "joining"
+      ? (joiningUntil - performance.now()) / 1000 + GAME_END_SEC
+      : GAME_END_SEC - gameTime();
+    const remain = Math.max(0, Math.min(99, Math.ceil(remainRaw)));
+    ctx.fillStyle = remain <= 10 ? "#ff6b6b" : "#ffd75e";
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("残り" + remain + "秒", 420, 24);
+    const sec = state === "playing" ? Math.max(0, Math.floor(gameTime())) : 0;
     const mm = String(Math.floor(sec / 60)).padStart(2, "0");
     const ss = String(sec % 60).padStart(2, "0");
-    ctx.fillText(mm + ":" + ss, 422, 22);
+    ctx.fillStyle = "#b8b8c4";
+    ctx.font = "11px sans-serif";
+    ctx.fillText(mm + ":" + ss, 522, 22);
   } else {
+    ctx.fillStyle = "#b8b8c4";
+    ctx.font = "12px sans-serif";
     ctx.fillText("待機中", 422, 22);
   }
   ctx.restore();
 
   ctx.fillStyle = "#9a9aa5";
-  ctx.font = "12px sans-serif";
-  ctx.fillText(VERSION, 540, 22);
+  ctx.font = "10px sans-serif";
+  ctx.fillText(VERSION, 564, 22);
 
   // 右上「表示」切替風ミニボタン
   ctx.fillStyle = "#32323a";
@@ -1051,9 +1277,60 @@ function drawHeader(){
   ctx.textAlign = "left";
 }
 
+function drawTitleMouthDebug(x, y){
+  // タイトル画面の口形推定表示（動作確認用。ネタバレ了承済み）
+  const snap = core.snapshot();
+  const {kana: baseKana, ratio, ready} = getKanaState(snap);
+  const kana = performance.now() < flashUntil ? flashText : baseKana;
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  roundRect(x, y, 108, 64, 10);
+  ctx.fill();
+  ctx.fillStyle = "#667";
+  ctx.font = "bold 11px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("口形推定", x + 8, y + 16);
+  ctx.fillStyle = snap.hasBaseline ? "#2e7d32" : "#c62828";
+  ctx.textAlign = "right";
+  ctx.fillText(snap.hasBaseline ? "平常顔OK" : "平常顔…", x + 100, y + 16);
+  ctx.fillStyle = ready ? "#e2541e" : "#16202f";
+  ctx.font = "bold " + (kana.length > 2 ? 26 : 38) + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(kana, x + 54, y + 54);
+  // スコアバー（あ/丸/い、縦線＝判定閾値0.60）
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  roundRect(x, y + 70, 108, 62, 10);
+  ctx.fill();
+  const bars = [
+    ["あ", snap.sA, snap.ch.a, "#e53935"],
+    ["丸", snap.sRound, snap.ch.round, "#1e88e5"],
+    ["い", snap.sI, snap.ch.i, "#43a047"],
+  ];
+  bars.forEach(([label, score, on, color], i) => {
+    const by = y + 80 + i * 18;
+    ctx.fillStyle = on ? color : "#667";
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(label, x + 8, by + 11);
+    ctx.fillStyle = "#e8e8ec";
+    roundRect(x + 28, by, 72, 11, 5);
+    ctx.fill();
+    ctx.fillStyle = color;
+    roundRect(x + 28, by, Math.max(4, 72 * Math.min(1, score)), 11, 5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(22,32,47,.65)";
+    ctx.fillRect(x + 28 + 72 * 0.60, by - 1, 2, 13);
+  });
+}
+
 function drawTitleScreen(){
   // Zoom待機室風タイトル
   ctx.textAlign = "center";
+  const nowMs = performance.now();
+  const attract = !participantsOpen && !settingsOpen &&
+    nowMs - lastFaceSeenAt > ATTRACT_AFTER_MS &&
+    nowMs - lastInputAt > ATTRACT_AFTER_MS;
+  // 放置時（アトラクト）：部長が呼び込む。顔（印刷写真含む）が映れば通常タイトルに戻る。
+  // 開始にはお辞儀の実移動（下がり幅＋保持）が必要な現行設計のままなので、静止写真では暴発しない。
   // 左タイル（自分・カメラ＝立ち位置調整用）
   {
     const x = 90, y = 64, w = 300, h = 190;
@@ -1078,6 +1355,7 @@ function drawTitleScreen(){
     ctx.textAlign = "left";
     ctx.fillText("自分（太鼓持ち）", x + 32, y + h - 9);
     ctx.textAlign = "center";
+    drawTitleMouthDebug(x + w - 118, y + 10);
   }
   // 中央：待機室ミーティング情報カード
   {
@@ -1100,7 +1378,7 @@ function drawTitleScreen(){
     ctx.font = "12px sans-serif";
     ctx.fillText("ID: 893-1919-4140", mx + mw / 2, my + 58);
     ctx.fillText("パスコード: ****", mx + mw / 2, my + 80);
-    ctx.fillText("ホスト: 部長", mx + mw / 2, my + 102);
+    ctx.fillText("ホスト: " + bossName(), mx + mw / 2, my + 102);
     ctx.fillText("待機室: 有効", mx + mw / 2, my + 124);
     ctx.fillStyle = "rgba(45,140,255,.2)";
     roundRect(mx + 20, my + 138, mw - 40, 22, 11);
@@ -1126,7 +1404,8 @@ function drawTitleScreen(){
     // セルをタイルにcover-fit（収縮防止）
     const scale = Math.max(tw / cw, th / ch);
     const dw = cw * scale, dh = ch * scale;
-    ctx.drawImage(bossImg, cw * 1, ch * 1, cw, ch, tx + (tw - dw) / 2, ty + (th - dh) / 2, dw, dh);
+    const cell = attract ? [4, 3, 4, 5][Math.floor(nowMs / 2500) % 4] : 4; // 放置時は表情が少し動く
+    ctx.drawImage(bossImg, cw * (cell % 3), ch * Math.floor(cell / 3), cw, ch, tx + (tw - dw) / 2, ty + (th - dh) / 2, dw, dh);
     ctx.restore();
   }
   drawPinIcon(tx + tw - 34, ty + 8);
@@ -1136,23 +1415,153 @@ function drawTitleScreen(){
   ctx.fillStyle = "#fff";
   ctx.font = "15px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("部長（ホスト）", tx + 32, ty + th - 9);
+  ctx.fillText(bossName() + "（ホスト）", tx + 32, ty + th - 9);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#9a9aa5";
-  ctx.font = "17px sans-serif";
-  ctx.fillText("ホストが会議を開始するのを待っています…", 480, 292);
+  if(attract){
+    // 部長の呼び込み吹き出し（数秒ごとに文言が変わる）
+    const callLines = bossImg === bossImgBeauty
+      ? ["誰か来ないかしら…","面談、始まらないわね","ヨイショ募集中よ！","「はーーい」で参加できるわよ"]
+      : ["誰か来ないかな…","面談、始まらないなぁ","ヨイショ募集中！","「はーーい」で参加できるよ"];
+    const msg = callLines[Math.floor(nowMs / 4000) % callLines.length];
+    const bob = Math.sin(nowMs / 280) * 3;
+    ctx.fillStyle = "rgba(255,255,255,.96)";
+    roundRect(585, 168 + bob, 270, 48, 14);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(700, 168 + bob);
+    ctx.lineTo(724, 168 + bob);
+    ctx.lineTo(712, 146 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#333";
+    ctx.font = "bold 19px sans-serif";
+    ctx.fillText(msg, 720, 199 + bob);
+  }
+  ctx.fillStyle = attract ? "#7ee787" : "#9a9aa5";
+  ctx.font = attract ? "bold 19px sans-serif" : "17px sans-serif";
+  ctx.fillText(attract ? "参加者募集中！カメラの前に来てね" : "ホストが会議を開始するのを待っています…", 480, 292);
   ctx.fillStyle = "#ffd75e";
-  ctx.font = "bold 52px sans-serif";
+  ctx.font = "bold " + (attract ? 52 + Math.sin(nowMs / 240) * 4 : 52) + "px sans-serif";
+  if(attract){ ctx.save(); ctx.shadowColor = "rgba(255,215,94,.9)"; ctx.shadowBlur = 26; }
   ctx.fillText("太鼓持ちの達人", 480, 356);
+  if(attract){
+    ctx.restore();
+    ctx.font = "20px sans-serif";
+    for(let i = 0; i < 18; i++){
+      const a = i / 18 * Math.PI * 2;
+      ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(nowMs / 320 + i));
+      ctx.fillText("✦", 480 + Math.cos(a) * 330, 340 + Math.sin(a) * 58);
+    }
+    ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = "#fff";
   ctx.font = "bold 22px sans-serif";
   ctx.fillText("〜AIに仕事を奪われ、残ったのはヨイショだけだった〜", 480, 392);
-  ctx.font = "20px sans-serif";
-  ctx.fillStyle = "#e8dcff";
-  ctx.fillText("赤● す〜ご〜い！　青○ さ〜す〜が！　連打＝愛想笑いキープ", 480, 430);
+  // 最初の説明：赤●すごい／青○さすが／黄色の帯スマイル の3種を見本で並べる
+  {
+    const chips = [
+      {x:92,  label:"す〜ご〜い！", sub:"赤●で言う"},
+      {x:356, label:"さ〜す〜が！", sub:"青○で言う"},
+      {x:620, label:"笑顔キープ！", sub:"黄色の帯で笑う"},
+    ];
+    chips.forEach((c, i) => {
+      ctx.fillStyle = "rgba(255,255,255,.08)";
+      roundRect(c.x, 404, 248, 48, 12);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.25)";
+      ctx.lineWidth = 1.5;
+      roundRect(c.x, 404, 248, 48, 12);
+      ctx.stroke();
+      if(i === 2){
+        // 黄色の帯（連打バー見本）
+        ctx.fillStyle = "rgba(255,183,0,.95)";
+        roundRect(c.x + 14, 416, 58, 24, 12);
+        ctx.fill();
+        ctx.fillStyle = "#5a3a00";
+        ctx.font = "bold 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("😊", c.x + 43, 434);
+      } else {
+        ctx.beginPath();
+        ctx.arc(c.x + 38, 428, 17, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? "#e53935" : "#42a5f5";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(i === 0 ? "い！" : "が！", c.x + 38, 433);
+      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 19px sans-serif";
+      ctx.fillText(c.label, c.x + 82, 427);
+      ctx.fillStyle = "#cbb8e8";
+      ctx.font = "13px sans-serif";
+      ctx.fillText(c.sub, c.x + 82, 445);
+      ctx.textAlign = "center";
+    });
+  }
   ctx.fillStyle = "#ffd75e";
-  ctx.font = "bold 24px sans-serif";
-  ctx.fillText("お辞儀（頭を下げる）か Enter で会議に参加", 480, 472);
+  ctx.font = "bold " + (attract ? 24 + Math.sin(nowMs / 240) * 2.5 : 24) + "px sans-serif";
+  if(!cameraOn){
+    ctx.fillStyle = "#ff8a80";
+    ctx.fillText("まず下のツールバー「ビデオ開始」を押してね", 480, 472);
+  } else if(!core.snapshot().hasBaseline){
+    ctx.fillStyle = "#ffd75e";
+    ctx.fillText("口を閉じて静止… 平常顔を取得中（取れたら「はーーい」）", 480, 472);
+  } else {
+    ctx.fillText((attract ? "👋 " : "") + "「はーーい」（あ→い各" + (settings.haiHoldMs / 1000) + "秒キープ）／お辞儀／Enter で会議に参加", 480, 472);
+  }
+  if(bowHoldMs > 0){
+    // お辞儀保持の進捗（あと何秒＋ゲージ）
+    const remainSec = Math.max(0, (settings.bowHoldMs - bowHoldMs) / 1000);
+    ctx.fillStyle = "rgba(24,24,30,.94)";
+    roundRect(315, 424, 330, 56, 12);
+    ctx.fill();
+    ctx.strokeStyle = "#3fb950";
+    ctx.lineWidth = 2;
+    roundRect(315, 424, 330, 56, 12);
+    ctx.stroke();
+    ctx.fillStyle = "#7ee787";
+    ctx.font = "bold 19px sans-serif";
+    ctx.fillText("お辞儀キープ中… あと " + remainSec.toFixed(1) + " 秒", 480, 450);
+    ctx.fillStyle = "rgba(255,255,255,.25)";
+    roundRect(345, 460, 270, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = "#3fb950";
+    roundRect(345, 460, Math.max(8, 270 * Math.min(1, bowHoldMs / settings.bowHoldMs)), 8, 4);
+    ctx.fill();
+  } else if(haiHoldMs > 0 || haiPhase === "i"){
+    // 「はーーい」保持の進捗（あ→いの2段バー）
+    const target = settings.haiHoldMs;
+    const remainSec = Math.max(0, (target - haiHoldMs) / 1000);
+    const totalRatio = Math.min(1, ((haiPhase === "i" ? target : 0) + haiHoldMs) / (target * 2));
+    ctx.fillStyle = "rgba(24,24,30,.94)";
+    roundRect(315, 424, 330, 56, 12);
+    ctx.fill();
+    ctx.strokeStyle = "#ffd75e";
+    ctx.lineWidth = 2;
+    roundRect(315, 424, 330, 56, 12);
+    ctx.stroke();
+    ctx.fillStyle = "#ffd75e";
+    ctx.font = "bold 19px sans-serif";
+    ctx.fillText(haiPhase === "a"
+      ? "「はーーい」：「あ」キープ中… あと " + remainSec.toFixed(1) + " 秒"
+      : (haiHoldMs > 0
+        ? "「はーーい」：「い」キープ中… あと " + remainSec.toFixed(1) + " 秒"
+        : "「あ」完了！ 次は「い」を" + (target / 1000) + "秒キープ"), 480, 450);
+    ctx.fillStyle = "rgba(255,255,255,.25)";
+    roundRect(345, 460, 270, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = "#ffd75e";
+    roundRect(345, 460, Math.max(8, 270 * totalRatio), 8, 4);
+    ctx.fill();
+    ctx.fillStyle = "rgba(24,24,30,.8)";
+    ctx.fillRect(478, 460, 4, 8); // あ／いの境目
+  }
   const ranking = loadRanking();
   if(ranking.length){
     ctx.fillStyle = "#9a9aa5";
@@ -1164,14 +1573,35 @@ function drawTitleScreen(){
     );
   }
   drawToolbar();
+  if(participantsOpen) drawParticipantsPanel();
 }
 
 function drawSelfTile(){
   const x = 40, y = 44, w = 400, h = 262;
   drawMirroredVideoTile(x, y, w, h, 8, "#2a2a30");
   const speaking = performance.now() < judgeUntil;
+  // 笑顔区間で「い」の口が入力されている間はタイル縁をピンクに発光させる
+  const smileSnap = core.snapshot();
+  const smileOn = state === "playing" && !!findActiveRenda(gameTime()) && smileSnap.ch.i;
+  if(smileOn){
+    ctx.save();
+    ctx.shadowColor = "rgba(255,77,126,.95)";
+    ctx.shadowBlur = 22 + Math.sin(performance.now() / 90) * 8;
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#ff4d7e";
+    roundRect(x, y, w, h, 8);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = "#ff4d7e";
+    roundRect(x + 10, y + 86, 148, 32, 16);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("😊 笑顔入力中！", x + 84, y + 108);
+  }
   ctx.lineWidth = 3;
-  ctx.strokeStyle = speaking ? "#3fb950" : "#3a3a42";
+  ctx.strokeStyle = smileOn ? "#ff8fb5" : speaking ? "#3fb950" : "#3a3a42";
   roundRect(x, y, w, h, 8);
   ctx.stroke();
   drawNameLabel(x, y, h, "自分（太鼓持ち）", {muted:!speaking, active:speaking});
@@ -1211,13 +1641,17 @@ function drawBossTile(now, shakeX){
   roundRect(x + shakeX, y, w, h, 8);
   ctx.stroke();
   drawPinIcon(x + w - 34 + shakeX, y + 8);
-  drawNameLabel(x + shakeX, y, h, "部長（" + MOODS[moodIdx] + "）", {muted:false, active:true});
+  drawNameLabel(x + shakeX, y, h, bossName() + "（" + MOODS[moodIdx] + "）", {muted:false, active:true});
   // セリフ字幕
   let line = "";
-  for(const [t, s] of (bossImg === bossImgBeauty ? LINES_F : LINES)){
-    if(now >= t) line = s;
+  if(state === "joining"){
+    line = currentIntroLine();
+  } else {
+    for(const [t, s] of (bossImg === bossImgBeauty ? LINES_F : LINES)){
+      if(now >= t) line = s;
+    }
   }
-  ctx.font = "bold 20px sans-serif";
+  ctx.font = "bold " + (line.length > 22 ? 17 : 20) + "px sans-serif";
   const lw = Math.min(w - 24, ctx.measureText(line).width + 28);
   ctx.fillStyle = "rgba(0,0,0,.72)";
   roundRect(x + (w - lw) / 2 + shakeX, y + h - 74, lw, 34, 8);
@@ -1345,17 +1779,69 @@ function drawLaneAndNotes(now){
       const x1 = FRAME_X + (n.t - now) * PX_PER_SEC;
       const x2 = FRAME_X + (n.end - now) * PX_PER_SEC;
       if(x2 < 0 || x1 > CANVAS_W) continue;
-      ctx.fillStyle = "rgba(255,183,0,.85)";
+      const rendaActive = now >= n.t && now <= n.end;
+      const snap = core.snapshot();
+      const smileOn = rendaActive && snap.ch.i;
+      // 黄色の帯：笑顔入力中は明るく発光＋白縁パルス
+      ctx.save();
+      if(smileOn){
+        ctx.shadowColor = "rgba(255,183,0,.95)";
+        ctx.shadowBlur = 26 + Math.sin(performance.now() / 90) * 10;
+      }
+      ctx.fillStyle = smileOn ? "rgba(255,213,79,.98)" : "rgba(255,183,0,.85)";
       roundRect(Math.max(0, x1), LANE_Y - 34, Math.min(CANVAS_W, x2) - Math.max(0, x1), 68, 34);
       ctx.fill();
+      ctx.restore();
+      if(smileOn){
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 4;
+        roundRect(Math.max(0, x1), LANE_Y - 34, Math.min(CANVAS_W, x2) - Math.max(0, x1), 68, 34);
+        ctx.stroke();
+      }
       ctx.fillStyle = "#5a3a00";
-      ctx.font = "bold 26px sans-serif";
+      ctx.font = "bold " + (smileOn ? 30 : 26) + "px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(
-        (n.short ? "笑顔キープ！ " : "記念写真！愛想笑いキープ！ ") + n.count,
+        (smileOn ? "💗 " : "") + (n.short ? "笑顔キープ！ " : "記念写真！愛想笑いキープ！ ") + n.count + (smileOn ? " 💗" : ""),
         Math.max(160, (x1 + x2) / 2),
-        LANE_Y + 9
+        LANE_Y + 10
       );
+      if(rendaActive){
+        // 笑顔メーター：「い」の口の強さ（sI）と入力ラインを常時表示
+        const mw = 300, mx = 480 - mw / 2, my = LANE_Y - 70;
+        ctx.fillStyle = "rgba(0,0,0,.65)";
+        roundRect(mx - 8, my - 6, mw + 16, 34, 10);
+        ctx.fill();
+        ctx.fillStyle = smileOn ? "#ff8fb5" : "#e8dcff";
+        ctx.font = "bold 15px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("笑顔メーター", mx, my + 8);
+        ctx.fillStyle = "rgba(255,255,255,.25)";
+        roundRect(mx + 96, my - 2, mw - 96, 14, 7);
+        ctx.fill();
+        ctx.fillStyle = smileOn ? "#ff4d7e" : "#ffb300";
+        roundRect(mx + 96, my - 2, Math.max(6, (mw - 96) * Math.min(1, snap.sI)), 14, 7);
+        ctx.fill();
+        // 入力ライン（いチャンネルの入り閾値 0.60×0.85≒0.51）
+        const lineX = mx + 96 + (mw - 96) * 0.51;
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(lineX, my - 5, 3, 20);
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("入力ライン", lineX, my + 24);
+        if(smileOn){
+          // ハート／星が判定枠まわりに浮かぶ
+          ctx.font = "24px sans-serif";
+          for(let i = 0; i < 6; i++){
+            const ph = (performance.now() / 700 + i / 6) % 1;
+            const hx = FRAME_X + Math.sin(i * 2.4) * 86;
+            const hy = LANE_Y - 30 - ph * 84;
+            ctx.globalAlpha = 1 - ph;
+            ctx.fillText(i % 2 ? "✨" : "💗", hx, hy);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
       continue;
     }
     const x = FRAME_X + (n.t - now) * PX_PER_SEC;
@@ -1418,9 +1904,12 @@ function drawParticlesAndPopups(){
   drawFloatingReactions();
   // ヒットフラッシュ（画面縁）
   if(flashFx > 0){
-    ctx.strokeStyle = "rgba(255,215,94," + (flashFx * 0.8) + ")";
-    ctx.lineWidth = 14;
+    ctx.strokeStyle = "rgba(255,215,94," + Math.min(0.95, flashFx * 0.65) + ")";
+    ctx.lineWidth = 12 + flashFx * 10;
     ctx.strokeRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.strokeStyle = "rgba(255,143,181," + Math.min(0.8, flashFx * 0.5) + ")";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(14, 14, CANVAS_W - 28, CANVAS_H - 28);
     flashFx -= 0.06;
   }
   // 判定テキスト（ポップ）
@@ -1430,14 +1919,47 @@ function drawParticlesAndPopups(){
     ctx.save();
     ctx.translate(FRAME_X, LANE_Y - 104);
     ctx.scale(scale, scale);
-    ctx.fillStyle = judgeText === "不可" ? "#9a9aa5" : "#ffd75e";
-    ctx.font = "bold 48px sans-serif";
+    ctx.fillStyle = judgeText === "優" ? "#ff4d7e"
+      : judgeText === "良" ? "#ffd75e"
+      : judgeText === "可" ? "#7ee787"
+      : judgeText === "不可" ? "#9a9aa5" : "#ffd75e";
+    ctx.font = "bold " + (judgeText === "優" ? 62 : judgeText === "可" ? 42 : 48) + "px sans-serif";
     ctx.textAlign = "center";
     ctx.strokeStyle = "rgba(0,0,0,.7)";
     ctx.lineWidth = 6;
     ctx.strokeText(judgeText, 0, 0);
     ctx.fillText(judgeText, 0, 0);
     ctx.restore();
+  }
+  // 良判定ポップ（きゅん！）
+  hitPops = hitPops.filter(p => performance.now() - p.at < 950);
+  for(const p of hitPops){
+    const age = (performance.now() - p.at) / 950;
+    ctx.save();
+    ctx.translate(p.x, p.y - age * 46);
+    ctx.rotate(-0.07);
+    const popScale = 1 + Math.max(0, 0.8 - age * 2.4);
+    ctx.scale(popScale, popScale);
+    ctx.globalAlpha = Math.max(0, 1 - age);
+    ctx.font = "bold 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.65)";
+    ctx.lineWidth = 6;
+    ctx.strokeText(p.text, 0, 0);
+    ctx.fillStyle = "#ff4d7e";
+    ctx.fillText(p.text, 0, 0);
+    ctx.restore();
+  }
+  // 序盤キャリブレーション発動中バッジ（小さく常時表示）
+  if(state === "playing" && autoBoostActive){
+    ctx.fillStyle = "rgba(0,0,0,.65)";
+    roundRect(48, 52, 204, 28, 14);
+    ctx.fill();
+    ctx.fillStyle = "#ffd75e";
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("🔥 激甘ブースト（自動）", 60, 71);
+    ctx.textAlign = "center";
   }
   // 節目ポップ（パチンコ確定風）
   if(performance.now() < mileUntil){
@@ -1457,8 +1979,8 @@ function drawParticlesAndPopups(){
   }
   // コンボ表示
   if(state === "playing" && combo >= 3){
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 34px sans-serif";
+    ctx.fillStyle = combo >= 10 ? "hsl(" + ((performance.now() / 3) % 360) + ",100%,68%)" : "#fff";
+    ctx.font = "bold " + (combo >= 10 ? 40 : 34) + "px sans-serif";
     ctx.textAlign = "center";
     ctx.strokeStyle = "rgba(0,0,0,.7)";
     ctx.lineWidth = 5;
@@ -1473,7 +1995,7 @@ function drawResultOverlay(){
   ctx.fillStyle = "rgba(10,6,16,.93)";
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   const [rank, title, desc] = rankOf();
-  const px = 230, py = 52, pw = 500, ph = 380;
+  const px = 230, py = 36, pw = 500, ph = 404;
   ctx.fillStyle = "#f7f4ec";
   roundRect(px, py, pw, ph, 6);
   ctx.fill();
@@ -1483,7 +2005,7 @@ function drawResultOverlay(){
   ctx.fillText("人 事 評 価 シ ー ト", 480, py + 44);
   ctx.font = "14px sans-serif";
   ctx.fillStyle = "#555";
-  ctx.fillText("月一面談（1on1）／評価者：部長", 480, py + 70);
+  ctx.fillText("ボーナス査定面談／評価者：" + bossName(), 480, py + 70);
   ctx.strokeStyle = "#1a1a1a";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1492,16 +2014,17 @@ function drawResultOverlay(){
   ctx.stroke();
 
   const rows = [
+    ["ヨイショ力（優）", counts.yuu],
     ["ヨイショ力（良）", counts.ryou],
     ["忖度（可）", counts.ka],
     ["スルー（不可）", counts.fuka],
     ["愛想笑い（連打）", counts.renda],
     ["最大コンボ", maxCombo],
-    ["上司ご機嫌度", Math.round(gauge)],
+    ["上司ご機嫌度", Math.round(gauge) > 100 ? "100(" + Math.round(gauge) + ")" : Math.round(gauge)],
   ];
   ctx.font = "19px sans-serif";
   rows.forEach((r, i) => {
-    const y = py + 118 + i * 34;
+    const y = py + 112 + i * 32;
     ctx.textAlign = "left";
     ctx.fillStyle = "#1a1a1a";
     ctx.fillText(r[0], px + 50, y);
@@ -1534,35 +2057,6 @@ function drawResultOverlay(){
   ctx.fillText("総合評価", 0, 30);
   ctx.restore();
 
-  // 拡散用QR（仮実装：飛び先未定のためQR風パターン）
-  {
-    const qx = px + pw - 190, qy = py + ph - 150, qs = 76, cell = qs / 21;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(qx - 4, qy - 4, qs + 8, qs + 8);
-    ctx.fillStyle = "#1a1a1a";
-    let seed = 42;
-    const rnd = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return seed / 2147483648;
-    };
-    for(let r = 0; r < 21; r++){
-      for(let c = 0; c < 21; c++){
-        if(rnd() < 0.45) ctx.fillRect(qx + c * cell, qy + r * cell, cell, cell);
-      }
-    }
-    const finder = (fx, fy) => {
-      ctx.fillStyle = "#1a1a1a"; ctx.fillRect(fx, fy, cell * 7, cell * 7);
-      ctx.fillStyle = "#fff"; ctx.fillRect(fx + cell, fy + cell, cell * 5, cell * 5);
-      ctx.fillStyle = "#1a1a1a"; ctx.fillRect(fx + cell * 2, fy + cell * 2, cell * 3, cell * 3);
-    };
-    finder(qx, qy);
-    finder(qx + qs - cell * 7, qy);
-    finder(qx, qy + qs - cell * 7);
-    ctx.fillStyle = "#555";
-    ctx.font = "11px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("拡散用QR（仮）", qx + qs / 2, qy - 10);
-  }
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#1a1a1a";
@@ -1577,7 +2071,7 @@ function drawResultOverlay(){
   ctx.fillText("📸 スマホで撮って持ち帰ろう（こちらでは保存しません）", 480, 468);
   ctx.font = "18px sans-serif";
   ctx.fillStyle = "#e8dcff";
-  ctx.fillText("Enter / お辞儀でタイトルに戻ります", 480, 500);
+  ctx.fillText("Enter / 退出ボタンでタイトルに戻ります", 480, 500);
 }
 
 function drawToolbarCaret(x, y){
@@ -1609,6 +2103,7 @@ function drawToolbarIcon(type, cx, cy, speaking, chatCount){
     drawZoomMicIcon(cx, cy, speaking, !speaking);
     drawToolbarCaret(cx + 15, cy - 2);
   } else if(type === "cam"){
+    if(!cameraOn){ ctx.strokeStyle = "#9a9aa5"; ctx.fillStyle = "#9a9aa5"; }
     roundRect(cx - 10, cy - 5.5, 13, 11, 2.5);
     ctx.fill();
     ctx.beginPath();
@@ -1618,6 +2113,14 @@ function drawToolbarIcon(type, cx, cy, speaking, chatCount){
     ctx.lineTo(cx + 4, cy + 2);
     ctx.closePath();
     ctx.fill();
+    if(!cameraOn){
+      ctx.strokeStyle = "#f44336";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 13, cy + 9);
+      ctx.lineTo(cx + 13, cy - 9);
+      ctx.stroke();
+    }
     drawToolbarCaret(cx + 18, cy - 2);
   } else if(type === "users"){
     ctx.beginPath();
@@ -1664,6 +2167,21 @@ function drawToolbarIcon(type, cx, cy, speaking, chatCount){
     ctx.arc(cx, cy + 1, 4, 0.2, Math.PI - 0.2);
     ctx.stroke();
     drawToolbarCaret(cx + 16, cy - 2);
+  } else if(type === "gear"){
+    ctx.lineWidth = 2.4;
+    for(let i = 0; i < 8; i++){
+      const a = i * Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6);
+      ctx.lineTo(cx + Math.cos(a) * 9.5, cy + Math.sin(a) * 9.5);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -1688,21 +2206,146 @@ function drawToolbar(){
   }
   tools.forEach(([type, label], i) => {
     const tx = 88 + i * 126;
+    if(type === "cam" && !cameraOn && state === "title"){
+      ctx.save();
+      ctx.shadowColor = "rgba(255,82,82,.95)";
+      ctx.shadowBlur = 14 + Math.sin(performance.now() / 180) * 8;
+      ctx.strokeStyle = "#ff5252";
+      ctx.lineWidth = 3;
+      roundRect(tx - 55, 494, 110, 44, 10);
+      ctx.stroke();
+      ctx.restore();
+    }
     drawToolbarIcon(type, tx, 509, speaking, chatCount);
-    ctx.fillStyle = type === "share" ? "#7ee787" : "#d8d8e0";
+    ctx.fillStyle = type === "share" ? "#7ee787" : (type === "cam" && !cameraOn ? "#f44336" : "#d8d8e0");
     ctx.font = "11px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(label, tx, 533);
+    ctx.fillText(type === "cam" ? (cameraOn ? "ビデオ停止" : "ビデオ開始") : label, tx, 533);
   });
+  drawToolbarIcon("gear", SETTINGS_BTN.x, 509, speaking, chatCount);
+  ctx.fillStyle = settingsOpen ? "#ffd75e" : "#d8d8e0";
+  ctx.font = "11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("設定", SETTINGS_BTN.x, 533);
+  drawExitButton();
+}
+
+function drawExitButton(){
   ctx.fillStyle = "#e53935";
-  roundRect(862, 502, 84, 28, 6);
+  roundRect(EXIT_BTN.x, EXIT_BTN.y, EXIT_BTN.w, EXIT_BTN.h, 6);
   ctx.fill();
   ctx.fillStyle = "#fff";
   ctx.font = "bold 15px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("退出", 904, 522);
+  ctx.fillText("退出", EXIT_BTN.x + EXIT_BTN.w / 2, EXIT_BTN.y + 20);
+}
 
-  if(state === "result") drawResultOverlay();
+function drawJoiningOverlay(){
+  // 導入中：レーン部に遊び方の見本と進行バーを出す（ノーツは流れない）
+  const elapsed = introElapsedSec();
+  ctx.fillStyle = "rgba(10,6,16,.45)";
+  ctx.fillRect(0, 329, CANVAS_W, 163);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#7ee787";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("✓ 会議に参加しました", 480, 362);
+  // 見本3種：赤●すごい／青○さすが／黄色の帯スマイル を並べて表示
+  drawChargeNote(255, 416, "rgba(198,40,40,.85)", "#e53935", "す〜ご〜", "い！");
+  drawChargeNote(540, 416, "rgba(21,101,192,.85)", "#1e88e5", "さ〜す〜", "が！");
+  ctx.fillStyle = "rgba(255,183,0,.95)";
+  roundRect(668, 388, 212, 56, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  roundRect(668, 388, 212, 56, 28);
+  ctx.stroke();
+  ctx.fillStyle = "#5a3a00";
+  ctx.font = "bold 22px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("😊 笑顔キープ！", 774, 424);
+  // 進行バー
+  const ratio = Math.max(0, Math.min(1, elapsed / (INTRO_MS / 1000)));
+  ctx.fillStyle = "rgba(255,255,255,.25)";
+  roundRect(330, 478, 300, 6, 3);
+  ctx.fill();
+  ctx.fillStyle = "#3fb950";
+  roundRect(330, 478, Math.max(6, 300 * ratio), 6, 3);
+  ctx.fill();
+}
+
+function participantRowRect(i){
+  const p = PARTICIPANTS_PANEL;
+  return {x:p.x + 10, y:p.y + 132 + i * 52, w:p.w - 20, h:46};
+}
+
+function drawParticipantAvatar(img, cx, cy, r){
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#3a3a46";
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  if(img && img.complete && img.naturalWidth){
+    const cw = img.naturalWidth / 3, ch = img.naturalHeight / 3;
+    ctx.drawImage(img, cw, ch, cw, ch, cx - r, cy - r, r * 2, r * 2);
+  }
+  ctx.restore();
+}
+
+function drawParticipantsPanel(){
+  // Zoom風「参加者」パネル。ホスト（上司）の切替はここで行う
+  const p = PARTICIPANTS_PANEL;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.5)";
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#24242b";
+  roundRect(p.x, p.y, p.w, p.h, 10);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = "#3a3a46";
+  ctx.lineWidth = 1.5;
+  roundRect(p.x, p.y, p.w, p.h, 10);
+  ctx.stroke();
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 16px sans-serif";
+  ctx.fillText("参加者", p.x + 16, p.y + 28);
+  ctx.fillStyle = "#9a9aa5";
+  ctx.font = "13px sans-serif";
+  ctx.fillText("会議中（2）", p.x + 16, p.y + 50);
+  drawParticipantAvatar(null, p.x + 36, p.y + 76, 16);
+  ctx.fillStyle = "#fff";
+  ctx.font = "15px sans-serif";
+  ctx.fillText("自分（太鼓持ち）", p.x + 62, p.y + 81);
+  drawZoomMicIcon(p.x + p.w - 28, p.y + 76, false, true);
+  ctx.fillStyle = "#9a9aa5";
+  ctx.font = "13px sans-serif";
+  ctx.fillText("ホスト（上司）― クリックで切り替え", p.x + 16, p.y + 118);
+  const hosts = [
+    {img:bossImgOssan, label:"部長（ホスト）"},
+    {img:bossImgBeauty, label:"女上司（ホスト）"},
+  ];
+  hosts.forEach((host, i) => {
+    const r = participantRowRect(i);
+    const current = bossImg === host.img;
+    if(current){
+      ctx.fillStyle = "rgba(45,140,255,.22)";
+      roundRect(r.x, r.y, r.w, r.h, 8);
+      ctx.fill();
+    }
+    drawParticipantAvatar(host.img, r.x + 28, r.y + r.h / 2, 17);
+    ctx.fillStyle = "#fff";
+    ctx.font = "15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(host.label, r.x + 56, r.y + r.h / 2 + 5);
+    if(current){
+      ctx.fillStyle = "#6bb2ff";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText("✓ ピン留め中", r.x + r.w - 12, r.y + r.h / 2 + 5);
+      ctx.textAlign = "left";
+    }
+  });
 }
 
 function draw(){
@@ -1716,7 +2359,7 @@ function draw(){
     return;
   }
 
-  const now = state === "playing" ? gameTime() : GAME_END_SEC;
+  const now = state === "playing" ? gameTime() : (state === "joining" ? 0 : GAME_END_SEC);
   // Zoom風レイアウト：左＝自分＋口判定／右上＝部長／下部＝ゲーム
   const shakeX = bossShake > 0 ? (Math.random() - 0.5) * bossShake : 0;
   if(bossShake > 0) bossShake *= 0.85;
@@ -1733,6 +2376,12 @@ function draw(){
   drawLaneAndNotes(now);
   drawParticlesAndPopups();
   drawToolbar();
+  if(state === "joining") drawJoiningOverlay();
+  if(participantsOpen && state !== "result") drawParticipantsPanel();
+  if(state === "result"){
+    drawResultOverlay();
+    drawExitButton(); // リザルトでも退出できるよう最前面に
+  }
 }
 
 /* =========================================================
@@ -1750,10 +2399,18 @@ function setStatus(s){
   $("status").textContent = s;
 }
 
-function toggleBoost(){
-  core.setBoost(!core.boost);
+function setBoostState(on){
+  core.setBoost(on);
   $("boostBtn").classList.toggle("on", core.boost);
+  $("setBoost").checked = core.boost;
   setStatus(core.boost ? "激甘ブーストON" : "ブーストOFF");
+}
+
+function toggleBoost(){
+  // 手動切替が優先。自動ブースト表示を消し、このプレイでは再発動させない
+  autoBoostActive = false;
+  if(state === "playing") autoBoostDone = true;
+  setBoostState(!core.boost);
 }
 
 function handleEvents(evs){
@@ -1767,12 +2424,64 @@ function handleEvents(evs){
 }
 
 document.addEventListener("keydown", ev => {
-  if(ev.code === "Enter" && state === "title" && performance.now() > titleGuardUntil) startGame();
+  lastInputAt = performance.now();
+  if(ev.code === "Enter" && state === "title" && performance.now() > titleGuardUntil) beginJoin();
   if(ev.code === "Enter" && state === "result") toTitle();
   if(ev.code === "KeyF" && !ev.repeat){ flash("すごい！"); judge("don"); }
   if(ev.code === "KeyJ" && !ev.repeat){ flash("さすが！"); judge("ka"); }
   if(ev.code === "KeyB") toggleBoost();
   if(ev.code === "KeyR"){ core.baseline = null; setStatus("平常顔をリセット。普通の顔で静止してね"); }
+});
+
+// 退出ボタン（タイトル/参加中/プレイ中/リザルト共通でタイトルへ）
+function canvasPos(ev){
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (ev.clientX - r.left) * CANVAS_W / r.width,
+    y: (ev.clientY - r.top) * CANVAS_H / r.height,
+  };
+}
+function inExitBtn(p){
+  return p.x >= EXIT_BTN.x && p.x <= EXIT_BTN.x + EXIT_BTN.w &&
+         p.y >= EXIT_BTN.y && p.y <= EXIT_BTN.y + EXIT_BTN.h;
+}
+function inVideoBtn(p){
+  return Math.abs(p.x - VIDEO_BTN.x) <= VIDEO_BTN.w / 2 &&
+         p.y >= VIDEO_BTN.y && p.y <= VIDEO_BTN.y + VIDEO_BTN.h;
+}
+function inUsersBtn(p){
+  return Math.abs(p.x - USERS_BTN.x) <= USERS_BTN.w / 2 &&
+         p.y >= USERS_BTN.y && p.y <= USERS_BTN.y + USERS_BTN.h;
+}
+function inSettingsBtn(p){
+  return Math.abs(p.x - SETTINGS_BTN.x) <= SETTINGS_BTN.w / 2 &&
+         p.y >= SETTINGS_BTN.y && p.y <= SETTINGS_BTN.y + SETTINGS_BTN.h;
+}
+function participantRowAt(p){
+  if(!participantsOpen) return -1;
+  for(let i = 0; i < 2; i++){
+    const r = participantRowRect(i);
+    if(p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return i;
+  }
+  return -1;
+}
+canvas.addEventListener("click", ev => {
+  lastInputAt = performance.now();
+  const p = canvasPos(ev);
+  const row = participantRowAt(p);
+  if(inExitBtn(p)) toTitle();
+  else if(row >= 0){
+    bossImg = row === 0 ? bossImgOssan : bossImgBeauty;
+    participantsOpen = false;
+  }
+  else if(inUsersBtn(p) && state !== "result") participantsOpen = !participantsOpen;
+  else if(inVideoBtn(p) && state !== "result") toggleVideo();
+  else if(inSettingsBtn(p) && state !== "result") toggleSettingsPanel();
+  else if(participantsOpen) participantsOpen = false;
+});
+canvas.addEventListener("mousemove", ev => {
+  const p = canvasPos(ev);
+  canvas.style.cursor = (inExitBtn(p) || inVideoBtn(p) || inUsersBtn(p) || inSettingsBtn(p) || participantRowAt(p) >= 0) ? "pointer" : "";
 });
 
 window.addEventListener("keydown", e => {
@@ -1787,6 +2496,7 @@ window.__dbg = {
   baseline: () => core.captureBaselineNow(),
   gauge: v => { gauge = v; },
   skip: sec => { if(state === "playing") startAt = performance.now() - sec * 1000; },
+  attract: () => { lastFaceSeenAt = 0; lastInputAt = 0; },
 };
 
 setInterval(() => {
@@ -1794,18 +2504,49 @@ setInterval(() => {
   if(!el || $("debugBox").style.display === "none") return;
   const s = core.snapshot();
   el.textContent = "state=" + state + " gauge=" + Math.round(gauge) +
-    " boost=" + s.boost + " baseline=" + s.hasBaseline +
+    " boost=" + s.boost + (autoBoostActive ? "(auto)" : "") + " baseline=" + s.hasBaseline +
     " あ" + s.sA.toFixed(2) + " 丸" + s.sRound.toFixed(2) + " い" + s.sI.toFixed(2);
 }, 200);
 
-$("bossBtn").addEventListener("click", () => {
-  bossImg = (bossImg === bossImgOssan) ? bossImgBeauty : bossImgOssan;
-  $("bossBtn").textContent = bossImg === bossImgOssan ? "👔 上司切替（部長）" : "👩 上司切替（女上司）";
-});
+// $("camBtn").addEventListener("click", () => toggleVideo()); // 左下ボタン廃止
 
-$("camBtn").addEventListener("click", () => {
-  $("startBtn").click();
-  $("camBtn").textContent = "📹 入力中";
+/* 設定パネル（歯車ボタンで開閉、スライダーは即時反映＋localStorage保存） */
+function refreshSettingsPanel(){
+  $("setBowThresh").value = settings.bowThresh;
+  $("setBowThreshVal").textContent = Math.round(settings.bowThresh * 100) + "%";
+  $("setBowHold").value = settings.bowHoldMs;
+  $("setBowHoldVal").textContent = (settings.bowHoldMs / 1000) + "秒";
+  $("setHaiHold").value = settings.haiHoldMs;
+  $("setHaiHoldVal").textContent = (settings.haiHoldMs / 1000) + "秒";
+  $("setJudgeScale").value = settings.judgeScale;
+  $("setJudgeScaleVal").textContent = "×" + settings.judgeScale.toFixed(1);
+  $("setVolume").value = settings.volume;
+  $("setVolumeVal").textContent = Math.round(settings.volume * 100) + "%";
+  $("setGaugeScale").value = settings.gaugeScale;
+  $("setGaugeScaleVal").textContent = "×" + settings.gaugeScale.toFixed(1);
+  $("setBoost").checked = core.boost;
+}
+function setSettingsOpen(open){
+  settingsOpen = open;
+  $("settingsBox").style.display = open ? "block" : "none";
+  if(open) refreshSettingsPanel();
+}
+function toggleSettingsPanel(){ setSettingsOpen(!settingsOpen); }
+[["setBowThresh","bowThresh"],["setBowHold","bowHoldMs"],["setHaiHold","haiHoldMs"],["setJudgeScale","judgeScale"],
+ ["setVolume","volume"],["setGaugeScale","gaugeScale"]].forEach(([id, key]) => {
+  $(id).addEventListener("input", e => {
+    settings[key] = parseFloat(e.target.value);
+    saveSettings();
+    refreshSettingsPanel();
+  });
+});
+$("setBoost").addEventListener("change", e => { if(e.target.checked !== core.boost) toggleBoost(); });
+$("settingsClose").addEventListener("click", () => setSettingsOpen(false));
+$("settingsReset").addEventListener("click", () => {
+  settings = Object.assign({}, SETTINGS_DEFAULTS);
+  saveSettings();
+  refreshSettingsPanel();
+  setStatus("設定を既定値に戻したよ");
 });
 
 $("boostBtn").addEventListener("click", toggleBoost);
@@ -1821,12 +2562,21 @@ let FaceLandmarker = null;
 let mpBase = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 let landmarker = null;
 let running = false;
+let cameraOn = false;
+let cameraBusy = false;
+let camStream = null;
 let lastVideoTime = -1;
 let lastNow = null;
 let bowHoldMs = 0;
+let bowStableMs = 0;
+let bowArmed = false;
 let startCooldownUntil = 0;
 let prevVowelI = false;
 let bowBaselineY = null;
+let haiPhase = "a"; // 「はーーい」開始の段階：a（あ保持）→ i（い保持）
+let haiHoldMs = 0;
+let haiGapMs = 0;
+function resetHai(){ haiPhase = "a"; haiHoldMs = 0; haiGapMs = 0; }
 
 async function loadMediaPipe(){
   if(FilesetResolver) return;
@@ -1847,27 +2597,59 @@ async function initLandmarker(){
   try{ return await make("GPU"); }catch{ return await make("CPU"); }
 }
 
-$("startBtn").addEventListener("click", async () => {
-  const btn = $("startBtn");
-  btn.disabled = true;
+async function startCamera(){
+  if(cameraOn || cameraBusy) return;
+  cameraBusy = true;
   setStatus("カメラ準備中…");
   try{
     if(!landmarker) landmarker = await initLandmarker();
-    const stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:"user"}, audio:false});
-    $("video").srcObject = stream;
+    camStream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:"user"}, audio:false});
+    $("video").srcObject = camStream;
     await $("video").play();
   }catch(e){
     setStatus("開始失敗：" + (e && e.message ? e.message : e));
-    btn.disabled = false;
+    cameraBusy = false;
     return;
   }
+  cameraBusy = false;
+  cameraOn = true;
   running = true;
-  btn.textContent = "入力中";
+  lastVideoTime = -1;
+  lastNow = null;
+  $("startBtn").textContent = "入力中";
+  // $("camBtn").textContent = "📹 入力中"; // 左下ボタン廃止
   $("baseBtn").disabled = false;
   $("boostBtn").disabled = false;
   setStatus("口を閉じて静止（平常顔の取得中）");
   requestAnimationFrame(voiceLoop);
-});
+}
+
+function stopCamera(){
+  if(camStream){
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+  }
+  $("video").srcObject = null;
+  cameraOn = false;
+  running = false; // 判定ループ停止
+  prevVowelI = false;
+  bowHoldMs = 0;
+  bowStableMs = 0;
+  bowArmed = false;
+  bowBaselineY = null;
+  resetHai();
+  $("startBtn").textContent = "入力開始";
+  // $("camBtn").textContent = "📹 入力開始"; // 左下ボタン廃止
+  setStatus("ビデオを停止しました");
+}
+
+function toggleVideo(){
+  if(cameraBusy) return;
+  if(cameraOn) stopCamera();
+  else startCamera();
+}
+
+$("startBtn").addEventListener("click", () => toggleVideo());
 
 function updatePanel(raw, now){
   const snap = core.snapshot();
@@ -1897,6 +2679,10 @@ function voiceLoop(){
   const shapes = res.faceBlendshapes || [];
   const landmarks = res.faceLandmarks || [];
   if(!shapes.length){
+    bowHoldMs = 0;
+    bowStableMs = 0;
+    bowArmed = false;
+    resetHai();
     handleEvents(core.feed({pucker:0, jawOpen:0, smile:0, stretch:0}, dt, null));
     updatePanel(null, now);
     return;
@@ -1928,6 +2714,7 @@ function voiceLoop(){
     smile: ((raw.mouthSmileLeft || 0) + (raw.mouthSmileRight || 0)) / 2,
     stretch: ((raw.mouthStretchLeft || 0) + (raw.mouthStretchRight || 0)) / 2,
   };
+  if(bestFace) lastFaceSeenAt = now; // 顔（写真含む）が映ればアトラクト解除。開始にはお辞儀の実移動が必要
   handleEvents(core.feed(feats, dt, bestFace));
 
   // 連打＝スマイル強要：「い」の口の立ち上がりでカウント、キープ中も微増
@@ -1936,24 +2723,84 @@ function voiceLoop(){
     if(snap.ch.i && !prevVowelI) rendaHit();
     prevVowelI = !!snap.ch.i;
     if(state === "playing" && snap.ch.i){
-      if(findActiveRenda(gameTime())) gauge = Math.min(100, gauge + dt * 0.0015);
+      if(findActiveRenda(gameTime())) gauge = gauge + dt * 0.0015 * settings.gaugeScale;
     }
   }
 
-  // お辞儀スタート（面談らしく頭を下げる）
+  // お辞儀スタート（頭を下げて3秒保持。微動・姿勢のずれでは発火しない）
   if(state === "title" && bestFace){
     if(bowBaselineY == null) bowBaselineY = bestFace.cy;
     const bow = bestFace.cy - bowBaselineY;
-    if(bow < 0.02) bowBaselineY = bowBaselineY * 0.95 + bestFace.cy * 0.05;
-    if(now > startCooldownUntil && now > titleGuardUntil){
-      if(bow >= BOW_DELTA_THRESH) bowHoldMs += dt; else bowHoldMs = 0;
-      if(bowHoldMs >= BOW_HOLD_MS){
+    const hasBaseline = core.snapshot().hasBaseline;
+    if(Math.abs(bow) <= BOW_ARM_BAND){
+      // 平常位置：ベースラインはごくゆっくりだけ追従（姿勢ドリフトで誤発火しない）
+      bowBaselineY += (bestFace.cy - bowBaselineY) * Math.min(1, dt / 4000);
+      if(hasBaseline) bowStableMs += dt; else bowStableMs = 0;
+      if(bowStableMs >= BOW_ARM_STABLE_MS) bowArmed = true;
+    } else if(!bowArmed){
+      bowStableMs = 0;
+    }
+    const canBow = bowArmed && hasBaseline &&
+      now > startCooldownUntil && now > titleGuardUntil;
+    if(canBow && bow >= settings.bowThresh){
+      bowHoldMs += dt;
+      if(bowHoldMs >= settings.bowHoldMs){
         bowHoldMs = 0;
+        bowStableMs = 0;
+        bowArmed = false;
         startCooldownUntil = now + BOW_COOLDOWN_MS;
         bowBaselineY = null;
-        startGame();
+        beginJoin();
+      }
+    } else if(bow < settings.bowThresh * 0.5){
+      bowHoldMs = 0; // 頭を上げたら保持リセット
+    }
+  } else if(state !== "title"){
+    bowHoldMs = 0;
+  }
+
+  // 「はーーい」スタート（タイトル限定。平常顔取得が前提＝無人暴発防止）
+  // あ保持→い保持の順。各settings.haiHoldMs（既定3秒）。短い途切れは進捗を保持
+  if(state === "title" && bestFace){
+    const snap = core.snapshot();
+    const canHai = snap.hasBaseline &&
+      now > startCooldownUntil && now > titleGuardUntil;
+    // ch（ヒステリシス後）だけでなくスコア直接でも拾う（入り閾値付近のフリッカで止まらないように）
+    const haiA = snap.ch.a || snap.sA >= 0.5;
+    const haiI = snap.ch.i || snap.sI >= 0.43;
+    if(!snap.hasBaseline){
+      resetHai();
+    } else if(!canHai){
+      // ガード／クールダウン中は進捗を消さず一時停止するだけ
+    } else if(haiPhase === "a"){
+      if(haiA){
+        haiGapMs = 0;
+        haiHoldMs += dt;
+        if(haiHoldMs >= settings.haiHoldMs){ haiPhase = "i"; haiHoldMs = 0; haiGapMs = 0; }
+      } else if(haiHoldMs > 0){
+        haiGapMs += dt;
+        if(haiGapMs > HAI_GAP_GRACE_MS) resetHai();
+      }
+    } else { // haiPhase === "i"
+      if(haiI){
+        haiGapMs = 0;
+        haiHoldMs += dt;
+        if(haiHoldMs >= settings.haiHoldMs){
+          resetHai();
+          startCooldownUntil = now + BOW_COOLDOWN_MS;
+          beginJoin();
+        }
+      } else if(haiHoldMs > 0){
+        haiGapMs += dt;
+        if(haiGapMs > HAI_GAP_GRACE_MS) resetHai();
+      } else if(!haiA){
+        // あ完了後、いが始まるまでの猶予（あを伸ばしている間は待つ）
+        haiGapMs += dt;
+        if(haiGapMs > HAI_TRANSITION_MS) resetHai();
       }
     }
+  } else if(state !== "title"){
+    resetHai();
   }
   updatePanel(raw, now);
 }
@@ -1972,20 +2819,20 @@ loop();
 <section id="howto">
   <h1>太鼓持ちの達人</h1>
   <p class="sub">〜AIに仕事を奪われ、残ったのはヨイショだけだった〜</p>
-  <p>Zoomの月一面談（1on1）の中で、上司をヨイショするリズムゲームです。1プレイ約68秒。</p>
+  <p>Zoomのボーナス査定面談の中で、上司をヨイショするリズムゲームです。1プレイ約99秒（上司の説明約13.5秒＋面談約86秒）。</p>
 
   <h2>遊び方</h2>
-  <p>まず「📹 入力開始」ボタンを押して、カメラを許可してください。自分の顔が画面に映ります（顔画像は保存・録画されません）。</p>
+  <p>まず画面下ツールバーの「ビデオ開始」ボタンを押して、カメラを許可してください。自分の顔が画面に映ります（顔画像は保存・録画されません）。</p>
   <ol>
-    <li><strong>お辞儀（頭を下げる）で会議に参加</strong>（Enterキーでも可）</li>
+    <li><strong>「はーーい」（「あ」3秒キープ→「い」3秒キープ）か、お辞儀（頭を下げて3秒キープ）で会議に参加</strong>（Enterキーでも可）。まず上司が面談の説明をします</li>
     <li><span class="don">赤●</span>「す〜ご〜い！」</li>
     <li><span class="ka">青○</span>「さ〜す〜が！」<br>
       ノーツが判定枠に重なった瞬間に言おう</li>
-    <li>最後は記念写真。愛想笑いキープ！</li>
+    <li><span style="color:#ffb300;font-weight:bold">黄色の帯</span>「笑顔キープ！」最後は記念写真。愛想笑いキープ！（笑顔メーターが入力ラインを超えると反応します）</li>
   </ol>
-  <p>部長のご機嫌＝あなたの評価です。機嫌を損ねると、明日から休日出勤。ご機嫌MAXで部長は成仏します。</p>
+  <p>部長のご機嫌＝あなたの評価です。機嫌を損ねると、ボーナスは消えて明日から休日出勤。ご機嫌MAXで部長は成仏します。</p>
   <p class="callout">音声認識です！大きくはっきり言わないと、上司にあなたの気持ちが伝わりませんよ。</p>
-  <p>結果は人事評価シートで表示されます。スマホで撮って持ち帰ってください（こちらでは保存しません）。「👔 上司切替」ボタンで、部長と女上司を切り替えられます。</p>
+  <p>結果は人事評価シートで表示されます。スマホで撮って持ち帰ってください（こちらでは保存しません）。ツールバーの「参加者」ボタンから、部長と女上司を切り替えられます。</p>
 
   <h2>動作環境</h2>
   <ul>
@@ -1995,8 +2842,11 @@ loop();
   </ul>
 
   <h2>技術資料</h2>
-  <p>仕組みのネタバラシと作り方は、技術資料にまとめています。（リンク準備中）</p>
-  <!-- TODO: 技術資料の公開URLが決まったらここにリンクを入れる -->
+  <p>仕組みのネタバラシと作り方は、技術資料にまとめています。</p>
+  <ul>
+    <li><a href="docs/manual-v4.pdf">技術資料（PDF）</a></li>
+    <li><a href="docs/for-agents.md">LLMエージェント向け解説（Markdown）</a></li>
+  </ul>
 
   <footer>太勉強会／生成AIなんでも展示会 in 京都 vol.2（2026-12-20）出展作品</footer>
 </section>
