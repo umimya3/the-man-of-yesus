@@ -1,813 +1,2004 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>403 // ACCESS MONITORED</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太鼓持ちの達人 〜AIに仕事を奪われ、残ったのはヨイショだけだった〜</title>
 <style>
-  *, *::before, *::after {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#1a1420; color:#f4f6fa; font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; }
+  #wrap { display:flex; gap:14px; max-width:1400px; margin:0 auto; padding:14px; align-items:stretch; }
+  #panel { width:264px; flex:none; background:#241b30; border:2px solid #4a3a5e; border-radius:14px; padding:14px; }
+  .vhead { font-weight:bold; font-size:18px; margin-bottom:10px; }
+  #detect { background:#fff; color:#16202f; border-radius:12px; text-align:center; padding:8px 0 4px; margin-bottom:10px; }
+  #detect .dlabel { font-size:13px; color:#667; }
+  #kana { font-size:64px; font-weight:bold; line-height:1.15; }
+  #kana.ready { color:#e2541e; }
+  #kana.fire { color:#d81b60; }
+  #videoWrap { position:relative; border-radius:10px; overflow:hidden; background:#000; aspect-ratio:4/3; }
+  video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); display:block; }
+  #status { font-size:14px; margin:10px 0; min-height:40px; }
+  #chargeTrack { height:14px; background:#120d18; border-radius:7px; overflow:hidden; margin-bottom:12px; }
+  #chargeFill { height:100%; width:0%; background:linear-gradient(90deg,#35b6d9,#ffd75e,#e2541e); }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  button { background:#3a2b4d; color:#fff; border:2px solid #6a5490; border-radius:10px; padding:9px 14px; font-size:15px; font-weight:bold; cursor:pointer; }
+  button:disabled { opacity:.4; }
+  button.on { background:#e2541e; border-color:#ffb37a; }
+  .hint { font-size:13px; color:#cbb8e8; margin-top:14px; line-height:1.7; }
+  #stage { flex:1; min-width:0; }
+  canvas { width:100%; display:block; background:#2a1f38; border:2px solid #4a3a5e; border-radius:14px; }
+  @media (max-width:860px){ #wrap{flex-direction:column;} #panel{width:auto;} }
 
-  :root {
-    --bg: #030303;
-    --fg: #00ff66;
-    --danger: #ff2a2a;
-    --dim: #006629;
-    --font: "Courier New", Consolas, Monaco, monospace;
-  }
-
-  html, body {
-    width: 100%;
-    min-height: 100vh;
-    background-color: var(--bg);
-    color: var(--fg);
-    font-family: var(--font);
-    overflow-x: hidden;
-    user-select: none;
-  }
-
-  body.revealed {
-    background-color: #f4f6f9;
-    color: #1e293b;
-    user-select: auto;
-    transition: background-color 0.8s ease, color 0.8s ease;
-  }
-
-  .scanlines {
-    position: fixed;
-    inset: 0;
-    background: repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) 0px,
-      rgba(0, 0, 0, 0) 2px,
-      rgba(0, 255, 102, 0.04) 3px,
-      rgba(0, 0, 0, 0.25) 4px
-    );
-    pointer-events: none;
-    z-index: 9998;
-  }
-
-  body.revealed .scanlines {
-    display: none;
-  }
-
-  .container {
-    max-width: 780px;
-    margin: 0 auto;
-    padding: 40px 20px 80px;
-    position: relative;
-    z-index: 10;
-  }
-
-  #intro-box {
-    min-height: 90px;
-    font-size: 1.25rem;
-    line-height: 1.8;
-    letter-spacing: 0.05em;
-    margin-bottom: 24px;
-    text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
-  }
-
-  .cursor {
-    display: inline-block;
-    width: 10px;
-    height: 1.2em;
-    background-color: var(--fg);
-    vertical-align: text-bottom;
-    animation: blink 0.8s step-end infinite;
-  }
-
-  @keyframes blink {
-    50% { opacity: 0; }
-  }
-
-  .hidden-stage {
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 1s ease;
-  }
-
-  .hidden-stage.active {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  /* Eyes */
-  .eyes-wrapper {
-    display: flex;
-    justify-content: center;
-    gap: 48px;
-    margin: 20px 0 36px;
-  }
-
-  .eye {
-    width: 110px;
-    height: 64px;
-    background: radial-gradient(circle at center, #ffffff 45%, #cccccc 85%, #444444 100%);
-    border-radius: 50%;
-    position: relative;
-    overflow: hidden;
-    border: 2px solid var(--danger);
-    box-shadow: 0 0 25px rgba(255, 42, 42, 0.45), inset 0 0 15px rgba(0, 0, 0, 0.7);
-    animation: eyeBlink 5.5s infinite;
-  }
-
-  @keyframes eyeBlink {
-    0%, 94%, 100% { transform: scaleY(1); }
-    97% { transform: scaleY(0.05); }
-  }
-
-  .pupil {
-    width: 34px;
-    height: 34px;
-    background: radial-gradient(circle at 35% 35%, #ff4444 0%, #990000 45%, #000000 70%);
-    border-radius: 50%;
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 10px #ff0000;
-    transition: transform 0.06s linear;
-  }
-
-  .pupil::after {
-    content: "";
-    position: absolute;
-    top: 6px;
-    left: 7px;
-    width: 7px;
-    height: 7px;
-    background: rgba(255, 255, 255, 0.85);
-    border-radius: 50%;
-  }
-
-  /* System Info Panel */
-  .intel-panel {
-    border: 1px solid var(--danger);
-    background: rgba(20, 0, 0, 0.65);
-    padding: 20px;
-    margin-bottom: 32px;
-    box-shadow: 0 0 20px rgba(255, 42, 42, 0.18);
-  }
-
-  .intel-header {
-    color: var(--danger);
-    font-weight: bold;
-    font-size: 0.95rem;
-    border-bottom: 1px solid rgba(255, 42, 42, 0.4);
-    padding-bottom: 8px;
-    margin-bottom: 14px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .status-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    background: var(--danger);
-    border-radius: 50%;
-    margin-right: 6px;
-    animation: pulse 1s infinite;
-  }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.2; }
-  }
-
-  .intel-grid {
-    display: grid;
-    grid-template-columns: 170px 1fr;
-    gap: 8px 14px;
-    font-size: 0.88rem;
-    line-height: 1.5;
-  }
-
-  .intel-label {
-    color: #ff7b7b;
-    font-weight: bold;
-  }
-
-  .intel-value {
-    color: #e6ffe6;
-    word-break: break-all;
-  }
-
-  .intel-footer {
-    margin-top: 16px;
-    padding-top: 10px;
-    border-top: 1px dashed rgba(255, 42, 42, 0.35);
-    color: var(--danger);
-    font-size: 0.85rem;
-  }
-
-  /* Controls */
-  .action-area {
-    text-align: center;
-    padding: 20px 0;
-    min-height: 110px;
-    position: relative;
-  }
-
-  .hint-text {
-    font-size: 0.8rem;
-    color: var(--dim);
-    margin-bottom: 16px;
-  }
-
-  #runaway-btn {
-    background: #1a0000;
-    color: var(--danger);
-    border: 1px solid var(--danger);
-    padding: 14px 28px;
-    font-family: var(--font);
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    box-shadow: 0 0 15px rgba(255, 42, 42, 0.3);
-    transition: background-color 0.2s, color 0.2s, left 0.15s ease-out, top 0.15s ease-out;
-    z-index: 500;
-  }
-
-  #runaway-btn:hover {
-    background: var(--danger);
-    color: #000000;
-  }
-
-  #runaway-btn.escaped {
-    position: fixed;
-  }
-
-  #runaway-btn.surrendered {
-    border-color: var(--fg);
-    color: var(--fg);
-    background: #001a0a;
-    box-shadow: 0 0 18px rgba(0, 255, 102, 0.45);
-  }
-
-  #runaway-btn.surrendered:hover {
-    background: var(--fg);
-    color: #000000;
-  }
-
-  /* Popups */
-  .warning-popup {
-    position: fixed;
-    width: 280px;
-    background: #0d0000;
-    border: 2px solid var(--danger);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.9), 0 0 15px rgba(255, 42, 42, 0.45);
-    z-index: 1000;
-    font-size: 0.8rem;
-    animation: popIn 0.12s ease-out;
-  }
-
-  @keyframes popIn {
-    from { transform: scale(0.85); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-  }
-
-  .popup-bar {
-    background: var(--danger);
-    color: #000000;
-    font-weight: bold;
-    padding: 4px 8px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .popup-close {
-    background: #000000;
-    color: var(--danger);
-    border: none;
-    width: 18px;
-    height: 18px;
-    font-family: var(--font);
-    font-weight: bold;
-    cursor: pointer;
-    line-height: 18px;
-    text-align: center;
-  }
-
-  .popup-body {
-    padding: 12px;
-    color: #ffcccc;
-    line-height: 1.45;
-  }
-
-  /* Reveal Screen */
-  #reveal-screen {
-    display: none;
-    max-width: 680px;
-    margin: 60px auto;
-    padding: 40px 28px;
-    background: #ffffff;
-    border-radius: 12px;
-    box-shadow: 0 10px 35px rgba(15, 23, 42, 0.08);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    text-align: center;
-  }
-
-  body.revealed #scare-screen {
-    display: none;
-  }
-
-  body.revealed #reveal-screen {
-    display: block;
-    animation: fadeInUp 0.6s ease;
-  }
-
-  @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .reveal-badge {
-    display: inline-block;
-    background: #e0f2fe;
-    color: #0369a1;
-    font-size: 0.8rem;
-    font-weight: 700;
-    padding: 4px 12px;
-    border-radius: 999px;
-    margin-bottom: 16px;
-    letter-spacing: 0.05em;
-  }
-
-  #reveal-screen h1 {
-    font-size: 1.75rem;
-    color: #0f172a;
-    margin-bottom: 16px;
-  }
-
-  #reveal-screen p {
-    color: #475569;
-    line-height: 1.75;
-    margin-bottom: 14px;
-    font-size: 0.96rem;
-  }
-
-  .works-section {
-    margin-top: 32px;
-    padding-top: 24px;
-    border-top: 1px solid #e2e8f0;
-  }
-
-  .works-title {
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: #64748b;
-    margin-bottom: 16px;
-  }
-
-  .works-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 16px;
-  }
-
-  .work-card {
-    display: block;
-    text-decoration: none;
-    padding: 18px 20px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    color: #0f172a;
-    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
-  }
-
-  .work-card:hover {
-    transform: translateY(-2px);
-    border-color: #3b82f6;
-    box-shadow: 0 6px 16px rgba(59, 130, 246, 0.12);
-  }
-
-  .work-path {
-    font-family: var(--font);
-    font-weight: 700;
-    color: #2563eb;
-    font-size: 1.05rem;
-    margin-bottom: 6px;
-  }
-
-  .work-desc {
-    font-size: 0.85rem;
-    color: #64748b;
-  }
-
-  .retry-btn {
-    margin-top: 28px;
-    background: transparent;
-    border: 1px solid #cbd5e1;
-    color: #64748b;
-    padding: 8px 16px;
-    border-radius: 6px;
-    font-size: 0.82rem;
-    cursor: pointer;
-  }
-
-  .retry-btn:hover {
-    background: #f1f5f9;
-    color: #0f172a;
-  }
-
-  @media (max-width: 600px) {
-    .intel-grid {
-      grid-template-columns: 1fr;
-      gap: 4px;
-    }
-    .intel-label {
-      margin-top: 6px;
-    }
-    .eyes-wrapper {
-      gap: 24px;
-    }
-    .eye {
-      width: 90px;
-      height: 54px;
-    }
-  }
+  #howto { max-width:960px; margin:0 auto 40px; padding:0 14px; line-height:1.9; }
+  #howto h1 { font-size:26px; margin:18px 0 4px; }
+  #howto h2 { font-size:20px; margin:26px 0 6px; border-bottom:2px solid #4a3a5e; padding-bottom:4px; }
+  #howto .sub { color:#cbb8e8; margin:0 0 8px; }
+  #howto .callout { background:#3a2b4d; border:2px solid #ffd75e; border-radius:12px; padding:12px 16px; font-size:18px; font-weight:bold; }
+  #howto ol, #howto ul { padding-left:1.4em; }
+  #howto .don { color:#ff6b4a; font-weight:bold; }
+  #howto .ka { color:#5ec8e6; font-weight:bold; }
+  #howto a { color:#ffd75e; }
+  #howto footer { color:#9a8ab5; font-size:13px; margin-top:32px; }
 </style>
 </head>
 <body>
-
-<div class="scanlines"></div>
-
-<main id="scare-screen" class="container">
-  <div id="intro-box"><span id="typewriter"></span><span class="cursor"></span></div>
-
-  <div id="stage-content" class="hidden-stage">
-    <div class="eyes-wrapper" aria-hidden="true">
-      <div class="eye"><div class="pupil"></div></div>
-      <div class="eye"><div class="pupil"></div></div>
+<div id="wrap">
+  <!-- 左パネルは廃止（Zoom画面に統合）
+  <div id="panel">
+    <div class="vhead">口形入力</div>
+    <div id="detect"><div class="dlabel">検知</div><div id="kana">－</div></div>
+    <div id="videoWrap"><video id="video" playsinline muted></video></div>
+    <div id="status">カメラ未開始。「入力開始」を押してね</div>
+    <div id="chargeTrack"><div id="chargeFill"></div></div>
+    <div class="btns">
+      <button id="startBtn">入力開始</button>
+      <button id="baseBtn" disabled>平常顔</button>
+      <button id="boostBtn" disabled>ブースト</button>
     </div>
-
-    <section class="intel-panel">
-      <div class="intel-header">
-        <span><span class="status-dot"></span>TARGET ENVIRONMENT CAPTURED</span>
-        <span>STATUS: OBSERVING</span>
-      </div>
-      <div class="intel-grid">
-        <div class="intel-label">CURRENT TIME</div>
-        <div class="intel-value" id="info-time">--</div>
-
-        <div class="intel-label">TIMEZONE</div>
-        <div class="intel-value" id="info-tz">--</div>
-
-        <div class="intel-label">SCREEN SIZE</div>
-        <div class="intel-value" id="info-screen">--</div>
-
-        <div class="intel-label">VIEWPORT SIZE</div>
-        <div class="intel-value" id="info-viewport">--</div>
-
-        <div class="intel-label">LANGUAGE</div>
-        <div class="intel-value" id="info-lang">--</div>
-
-        <div class="intel-label">CPU CORES</div>
-        <div class="intel-value" id="info-cores">--</div>
-
-        <div class="intel-label">USER AGENT</div>
-        <div class="intel-value" id="info-ua">--</div>
-      </div>
-      <div class="intel-footer">
-        &gt; あなたの端末情報、画面サイズ、時刻……全部見えてますよ。<br>
-        &gt; 画面をクリックするたびに監視ログが蓄積されます。
-      </div>
-    </section>
-
-    <div class="action-area">
-      <p class="hint-text" id="escape-hint">※URLを推測して辿り着いた責任を取ってください</p>
-      <button id="runaway-btn" type="button">ログを削除して立ち去る</button>
+    <div class="hint">
+      赤●「す〜ご〜い！」溜めて「い！」<br>
+      青○「さ〜す〜が！」<br>
+      キーボード：F=ドン / J=カッ / Enter=開始
     </div>
   </div>
-</main>
-
-<section id="reveal-screen">
-  <div class="reveal-badge">EASTER EGG / JOKE PAGE</div>
-  <h1>冗談です。ここには何もありません。</h1>
-  <p>
-    URLを推測して辿り着いてくれたエンジニアの方、ようこそ。<br>
-    驚かせてすみませんでした！
-  </p>
-  <p>
-    先ほど表示されていたブラウザ情報・画面サイズ・現在時刻は、すべてお使いのブラウザの標準JavaScript APIでローカル表示しただけです。<br>
-    外部サーバーへの通信や個人情報の収集・記録は一切行っていませんのでご安心ください。
-  </p>
-
-  <div class="works-section">
-    <div class="works-title">せっかくなので、ちゃんとした作品も見ていきませんか？</div>
-    <div class="works-grid">
-      <a href="https://umimya3.github.io/nest-rock/" class="work-card">
-        <div class="work-path">/nest-rock/</div>
-        <div class="work-desc">作品ページへ移動する</div>
-      </a>
-
-    </div>
+  -->
+  <div style="display:none">
+    <div id="kana">－</div>
+    <video id="video" playsinline muted></video>
+    <div id="status"></div>
+    <div id="chargeFill"></div>
+    <button id="startBtn">入力開始</button>
+    <button id="baseBtn" disabled>平常顔</button>
+    <button id="boostBtn" disabled>ブースト</button>
   </div>
+  <div id="stage" style="position:relative">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="debugBox" style="display:none;position:absolute;right:12px;top:44px;z-index:6;background:rgba(10,10,14,.92);border:1px solid #555;border-radius:10px;padding:12px;font-size:14px;line-height:2">
+      <b>デバッグ（Dキーで開閉）</b><br>
+      <button onclick="window.__dbg.boost()">ブースト切替(B)</button>
+      <button onclick="window.__dbg.baseline()">平常顔(R)</button><br>
+      <button onclick="window.__dbg.gauge(100)">ご機嫌MAX</button>
+      <button onclick="window.__dbg.gauge(0)">ご機嫌0</button><br>
+      <button onclick="window.__dbg.skip(50)">連打へスキップ</button>
+      <button onclick="window.__dbg.skip(66)">終了へスキップ</button><br>
+      <span id="debugInfo"></span>
+    </div>
+    <button id="bossBtn" style="position:absolute;left:150px;bottom:58px;z-index:5">👔 上司切替</button>
+    <button id="camBtn" style="position:absolute;left:12px;bottom:58px;z-index:5">📹 入力開始</button>
+    <!-- ランキング入力ウィンドウは廃止（内部自動保存）
+    <div id="rankBox" style="display:none;position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(20,16,28,.95);border:2px solid #ffd75e;border-radius:14px;padding:16px 20px;text-align:center">
+      <div style="font-weight:bold;font-size:18px;margin-bottom:10px">ランキングに名前を残す？</div>
+      <input id="rankName" maxlength="8" placeholder="なまえ（8文字まで）" style="font-size:18px;padding:8px 12px;border-radius:8px;border:none;width:220px;text-align:center">
+      <div style="margin-top:12px;display:flex;gap:10px;justify-content:center">
+        <button id="rankSave">登録してタイトルへ</button>
+        <button id="rankSkip">登録せずタイトルへ</button>
+      </div>
+    </div>
+    -->
+  </div>
+</div>
 
-  <button type="button" class="retry-btn" id="retry-btn">最初からもう一度遊ぶ</button>
-</section>
+<script>/* ================================================================
+   VOICE CORE v9 — 口形入力の純粋ロジック（DOM非依存・単体テスト対象）
+   設計（2026-12-08、2回の高級モデル相談＋本人の仕様）：
+   - 離散の母音分類はしない。特徴量 {pucker, jawOpen, smile, stretch} を
+     ベースライン（平常顔）で引いて連続スコア化する。
+   - 口の動き量（Δ）が小さい時間は、口の形が何であれ「ブランク」
+     （証拠を溜めず、溜めは減衰する）。
+   - 「あ」の立ち上がりエッジ＝即・小ジャンプ。
+   - 丸（ROUND）の持続＝溜め。溜め中に「あ」を検知したら たのしい へ
+     片道シフト。最後に「い」の立ち上がりエッジで発射。
+   - 溜めが長く続いたら「い」なしでもオーバーフロー発射（救済）。
+   - 口を閉じて静止＝溜めキャンセル。顔ロスト／顔ワープ＝全リセット。
+   - オートゲイン：その人の観測最大値から閾値を自動スケーリング。
+   - 弱い口の動き（閾値未満だが動きあり）は 'weak' イベントで返す
+     （ゲーム側で「聞こえないぞ？」演出やヘロヘロ小ジャンプに使う）。
+   時間はすべて dt（ms）基準。フレーム数では数えない。
+   ================================================================ */
+"use strict";
 
-<script>
-(function() {
-  const lines = [
-    "……来てしまったんですね。",
-    "このURLは誰にも教えていないはずですが。",
-    "まあいいでしょう。すべて見えていますから。"
-  ];
+const VOICE_DEFAULTS = {
+  emaAlpha: 0.35,          // 20ms あたりの EMA 係数
+  // ベースライン取得：口を閉じて静止した状態がこの時間続いたら平常顔として記録
+  baselineJawMax: 0.14,    // 「口を閉じている」とみなす jawOpen（生値）
+  baselineHoldMs: 600,
+  // 動きゲート（ブランク判定）
+  moveThresh: 0.55,        // 特徴量の変化速度（/秒、正規化なし生値の加重L2）の下限
+  blankAfterMs: 120,       // この時間動きが無ければブランク
+  // チャンネルのヒステリシス（正規化スコア基準：1.0＝その人の「しっかりやった」水準）
+  enterThresh: 0.60,
+  roundEnterScale: 0.8,    // 「う」トリガーは入りを緩める（溜め・発射の条件は別に厳しいので誤爆しない）
+  iEnterScale: 0.85,       // 「い」発射の入りも少し緩める（発射には溜め完了が必須なので誤爆しない）
+  readyGraceMs: 900,       // 溜め完了後、この時間は口が「お」を離れても溜めが消えない（い への遷移猶予）
+  exitThresh: 0.40,
+  // オートゲイン：観測最大値がこの値に満たない人は、その分だけ閾値を下げる
+  scaleFloorA: 0.38,       // jawOpen 差分のスケール下限
+  scaleFloorRound: 0.45,   // pucker 差分のスケール下限
+  scaleFloorI: 0.38,       // smile/stretch 差分のスケール下限
+  maxHoldMs: 150,          // オートゲインの最大値として数えるのに必要な持続（ノイズのピークは数えない）
+  scaleRefA: 0.62,         // 作者実測：あ の jawOpen 0.70 − 平常 0.08 ≒ 0.62
+  scaleRefRound: 0.95,     // pucker は 0.99 飽和 − 平常 ≒ 0.95
+  scaleRefI: 0.70,         // い の smile 0.75 − 平常 ≒ 0.70
+  // 溜めと発射
+  // 設計（2026-12-15 本人）：う（トリガー）＋（あ｜お）を一定時間キープ＋い（トリガー）。
+  // 一瞬の「う」では溜まらず、顎を開いた「お」の形を保つ間だけ溜まる。
+  minChargeMs: 420,        // 発射に必要な最低溜め（お のキープ時間）
+  overflowMs: 1500,        // 溜めがこの時間続いたら「い」なしで強制発射
+  chargeJawMin: 0.22,      // 溜めが進む顎の開き（ベースライン差分）。う（顎閉じ）では溜まらない
+  disableTanoshii: false, // trueで たのしい分類を無効化（全部すごい扱い）
+  tanoshiiWindowMs: 1200,  // 溜め開始前この時間以内の「あ」も たのしい 扱い
+  softAThresh: 0.35,       // たのしい判定用の弱い「あ」（た は短く弱いので本閾値より下で拾う）
+  softAWindowMs: 500,      // 弱い「あ」は溜め開始のこの時間前まで有効
+  cooldownMs: 450,         // 発射後のクールダウン
+  chargeDecayRate: 0.5,    // ブランク中の溜め減衰（溜め速度に対する倍率）
+  weakMinMs: 300,          // 弱い動きがこの時間続いたら 'weak' を出す
+  weakCooldownMs: 1500,
+  boostScale: 0.55,        // スタッフ用激甘ブースト時の閾値倍率
+};
 
-  const typewriterEl = document.getElementById("typewriter");
-  const stageContent = document.getElementById("stage-content");
-  const runawayBtn = document.getElementById("runaway-btn");
-  const escapeHint = document.getElementById("escape-hint");
-  const pupils = document.querySelectorAll(".pupil");
-  const eyes = document.querySelectorAll(".eye");
+class VoiceInput {
+  constructor(opts) {
+    this.cfg = Object.assign({}, VOICE_DEFAULTS, opts || {});
+    this.resetAll();
+    this.baseline = null;      // {pucker, jawOpen, smile, stretch}
+    this.boost = false;
+  }
 
-  let stageActive = false;
-  let escapeCount = 0;
-  const maxEscapes = 5;
-  let popupCount = 0;
-  const maxPopups = 12;
-  let clockTimer = null;
+  resetAll() {
+    this.ema = null;
+    this.prevEma = null;
+    this.moveEma = 0;
+    this.stillMs = 0;
+    this.baselineCandidate = null;
+    this.baselineCandMs = 0;
+    this.maxA = 0; this.maxRound = 0; this.maxI = 0;
+    this.ch = { a: false, round: false, i: false };   // チャンネルの入/出（ヒステリシス後）
+    this.chargeMs = 0;
+    this.charging = false;     // いま溜めが進んでいるか（丸＋顎開き）
+    this.readyUntil = -Infinity; // 溜め完了の猶予期限
+    this.chargeType = null;    // 'sugoi' | 'tanoshii'
+    this.lastAAt = -Infinity;
+    this.lastSoftAAt = -Infinity;
+    this.prevSoftA = false;
+    this.cooldownUntil = -Infinity;
+    this.iLock = false;
+    this.overflowLock = false;
+    this.weakMs = 0;
+    this.weakUntil = -Infinity;
+    this.lastFace = null;
+    this.faceAbsentMs = 0;   // 顔が途切れている累計（プレイヤー交代の検知用）
+    this.now = 0;
+    this.noChannelMs = 0;
+    this._candA = null; this._candRound = null; this._candI = null;
+    this.sasugaStep = 0; this.sasugaAt = 0;   // 「さすが」あ→う→あ 検出（太鼓持ち用）
+    this._candMsA = 0; this._candMsRound = 0; this._candMsI = 0;
+  }
 
-  // 1. Typewriter effect
-  let lineIdx = 0;
-  let charIdx = 0;
+  setBoost(on) { this.boost = !!on; }
+  _threshScale() { return this.boost ? this.cfg.boostScale : 1; }
 
-  function typeNext() {
-    if (lineIdx >= lines.length) {
-      activateStage();
-      return;
+  /* その人の観測最大値からスケールを決める（小さい口の人に合わせて下げる） */
+  _scales() {
+    const c = this.cfg;
+    return {
+      a: Math.max(c.scaleFloorA, Math.min(c.scaleRefA, this.maxA || c.scaleRefA)),
+      round: Math.max(c.scaleFloorRound, Math.min(c.scaleRefRound, this.maxRound || c.scaleRefRound)),
+      i: Math.max(c.scaleFloorI, Math.min(c.scaleRefI, this.maxI || c.scaleRefI)),
+    };
+  }
+
+  /* 平常顔を手動で確定させる（チュートリアルの「口を閉じてスタート」用） */
+  captureBaselineNow() {
+    if (this.ema) { this.baseline = Object.assign({}, this.ema); return true; }
+    return false;
+  }
+
+  /*
+   * 1フレーム供給。
+   * feats: {pucker, jawOpen, smile, stretch}（生 Blendshapes 由来）
+   * face:  {cx, cy, size}（正規化座標。最大の顔の中心と大きさ）／顔なしは null
+   * dtMs:  前フレームからの経過 ms
+   * 戻り値: イベント配列
+   *   {type:'jump', kind:'small'|'float'|'big', word:'すごい'|'たのしい'|null, via:'a-edge'|'i-edge'|'overflow'}
+   *   {type:'weak'} / {type:'face-reset'} / {type:'baseline'} / {type:'charge', chargeType, chargeMs}
+   */
+  feed(feats, dtMs, face) {
+    const ev = [];
+    const c = this.cfg;
+    this.now += dtMs;
+
+    // ---- 顔の異常（ロスト／別人にワープ）→ 全リセット ----
+    if (!face) {
+      if (this.lastFace) { this._hardReset(); ev.push({ type: "face-reset", reason: "lost" }); }
+      this.lastFace = null;
+      this.faceAbsentMs += dtMs;
+      // 3秒以上顔が無い＝プレイヤー交代とみなし、平常顔も破棄する。
+      // 次の人が中立顔で静止すれば自動で取り直される（ボタン操作不要）。
+      if (this.faceAbsentMs >= 3000 && this.baseline) {
+        this.baseline = null;
+        ev.push({ type: "baseline-cleared" });
+      }
+      return ev;
+    }
+    this.faceAbsentMs = 0;
+    if (this.lastFace) {
+      const jump = Math.hypot(face.cx - this.lastFace.cx, face.cy - this.lastFace.cy);
+      const sizeRatio = face.size / Math.max(0.001, this.lastFace.size);
+      if (jump > 0.25 || sizeRatio > 1.8 || sizeRatio < 0.55) {
+        this._hardReset();
+        ev.push({ type: "face-reset", reason: "warp" });
+      }
+    }
+    this.lastFace = face;
+
+    // ---- EMA 平滑化（dt 補正つき） ----
+    if (!this.ema) { this.ema = Object.assign({}, feats); this.prevEma = Object.assign({}, feats); }
+    const alpha = 1 - Math.pow(1 - c.emaAlpha, dtMs / 20);
+    for (const k of ["pucker", "jawOpen", "smile", "stretch"]) {
+      this.ema[k] += alpha * (feats[k] - this.ema[k]);
     }
 
-    const currentLine = lines[lineIdx];
-    if (charIdx < currentLine.length) {
-      typewriterEl.textContent += currentLine.charAt(charIdx);
-      charIdx++;
-      setTimeout(typeNext, 55 + Math.random() * 45);
-    } else {
-      lineIdx++;
-      charIdx = 0;
-      if (lineIdx < lines.length) {
-        typewriterEl.appendChild(document.createElement("br"));
-        setTimeout(typeNext, 550);
-      } else {
-        setTimeout(typeNext, 450);
+    // ---- 動き量（Δ）：特徴量の変化速度 ----
+    let d2 = 0;
+    for (const k of ["pucker", "jawOpen", "smile", "stretch"]) {
+      const d = (this.ema[k] - this.prevEma[k]) / Math.max(1, dtMs) * 1000;
+      d2 += d * d;
+    }
+    const move = Math.sqrt(d2);
+    this.moveEma += (1 - Math.pow(0.5, dtMs / 60)) * (move - this.moveEma);
+    this.prevEma = Object.assign({}, this.ema);
+    const moving = this.moveEma >= c.moveThresh;
+    if (moving) this.stillMs = 0; else this.stillMs += dtMs;
+    const blank = this.stillMs >= c.blankAfterMs;
+
+    // ---- ベースライン自動取得（口を閉じて静止） ----
+    // 全チャンネルが中立の時だけ取得する。う／笑顔のまま静止して取得すると
+    // その形が「平常顔」になって以後の検知が死ぬため（2026-12-15 実機で発生）。
+    if (!this.baseline) {
+      const neutral = this.ema.jawOpen < c.baselineJawMax &&
+                      this.ema.pucker < 0.15 && this.ema.smile < 0.20 && this.ema.stretch < 0.15;
+      if (neutral && blank) {
+        if (!this.baselineCandidate) { this.baselineCandidate = Object.assign({}, this.ema); this.baselineCandMs = 0; }
+        this.baselineCandMs += dtMs;
+        if (this.baselineCandMs >= c.baselineHoldMs) {
+          this.baseline = this.baselineCandidate;
+          ev.push({ type: "baseline" });
+        }
+      } else { this.baselineCandidate = null; this.baselineCandMs = 0; }
+    }
+    const base = this.baseline || { pucker: 0, jawOpen: 0.05, smile: 0.05, stretch: 0 };
+
+    // ---- 連続スコア（ベースライン差分→その人スケールで正規化） ----
+    const dA = Math.max(0, this.ema.jawOpen - base.jawOpen);
+    const dRound = Math.max(0, this.ema.pucker - base.pucker);
+    const dI = Math.max(0, Math.max(this.ema.smile - base.smile, this.ema.stretch - base.stretch));
+    // 排他ゲート：「お」は jawOpen が大きい（実測 0.51）ため、jawOpen だけでは
+    // 「あ」と誤認する。唇が丸まっている間は「あ」チャンネルを無効化する。
+    const aBlocked = dRound >= 0.25;
+    // オートゲイン用の最大値観測：ピークが maxHoldMs 持続した時だけ学習する
+    // （一瞬のノイズピークを「その人の最大値」と誤認して閾値をノイズ域まで下げないため）
+    this._learnMax("A", aBlocked ? 0 : dA, dtMs);
+    this._learnMax("Round", dRound, dtMs);
+    this._learnMax("I", dI, dtMs);
+    const sc = this._scales();
+    const sA = aBlocked ? 0 : dA / sc.a, sRound = dRound / sc.round, sI = dI / sc.i;
+
+    // ---- チャンネルのヒステリシス ----
+    const enter = c.enterThresh * this._threshScale();
+    const exit = c.exitThresh * this._threshScale();
+    const prev = Object.assign({}, this.ch);
+    this.ch.a = this.ch.a ? sA >= exit : sA >= enter;
+    this.ch.round = this.ch.round ? sRound >= exit : sRound >= enter * c.roundEnterScale;
+    this.ch.i = this.ch.i ? sI >= exit : sI >= enter * c.iEnterScale;
+    if (!this.ch.i) this.iLock = false;
+    const edgeA = this.ch.a && !prev.a;
+    const edgeI = this.ch.i && !prev.i;
+    const inCooldown = this.now < this.cooldownUntil;
+
+    // ---- 弱い動き（演出用）：閾値未満でも「口を動かそうとしている」状態 ----
+    const anyWeak = (sA > 0.28 || sRound > 0.28 || sI > 0.28) && !this.ch.a && !this.ch.round && !this.ch.i;
+    if (anyWeak) {
+      this.weakMs += dtMs;
+      if (this.weakMs >= c.weakMinMs && this.now >= this.weakUntil) {
+        ev.push({ type: "weak" });
+        this.weakUntil = this.now + c.weakCooldownMs;
+        this.weakMs = 0;
+      }
+    } else this.weakMs = 0;
+
+    if (edgeA) this.lastAAt = this.now;
+    // 弱い「あ」の記録：たのしい の「た」は短く、本閾値（enter）に届かないことがある。
+    // 発射には使わず、溜め開始時の語の分類（たのしい か すごい か）にだけ使う。
+    const softA = !aBlocked && sA >= c.softAThresh * this._threshScale();
+    if (softA && !this.prevSoftA) this.lastSoftAAt = this.now;
+    this.prevSoftA = softA;
+
+    // ---- 「さすが」検出：あ→う（丸・顎閉じ）→あ ----
+    let sasugaFired = false;
+    if (this.sasugaStep > 0 && this.now - this.sasugaAt > 1100) this.sasugaStep = 0;
+    if (this.sasugaStep === 0) {
+      if (edgeA) { this.sasugaStep = 1; this.sasugaAt = this.now; }
+    } else if (this.sasugaStep === 1) {
+      if (this.ch.round && dA < 0.25) { this.sasugaStep = 2; this.sasugaAt = this.now; }
+      else if (edgeA) { this.sasugaAt = this.now; }
+    } else if (this.sasugaStep === 2) {
+      if (edgeA) {
+        sasugaFired = true;
+        this.sasugaStep = 0;
+        ev.push({ type: "sasuga" });
+      }
+    }
+
+    // ---- 「あ」エッジ＝即・小ジャンプ（溜め中でない時） ----
+    if (edgeA && !sasugaFired && !inCooldown && this.chargeMs <= 0) {
+      ev.push({ type: "jump", kind: "small", word: null, via: "a-edge", chargeMs: 0 });
+      this.cooldownUntil = this.now + Math.min(200, c.cooldownMs);
+    }
+
+    // ---- 溜め ----
+    // う（丸い口）はトリガー検知まで。溜めが進むのは顎を開いた「お」の形の間だけ
+    // （2026-12-15 本人設計：う＋（あ｜お）一定時間＋い）。
+    // 顎の開きの要求量は、その人の観測最大開口に合わせて下げる（小さい口の人対策）。
+    const jawGate = this.maxA > 0 ? Math.min(c.chargeJawMin, this.maxA * 0.45) : c.chargeJawMin;
+    this.prevChargeMs = this.chargeMs;
+    const charging = this.ch.round && dA >= jawGate;
+    this.charging = charging;
+    if (charging) {
+      if (this.chargeMs <= 0) {
+        // 溜め開始：直近の「あ」（弱い「あ」含む）があれば たのしい
+        this.chargeType = (!c.disableTanoshii &&
+                           (this.now - this.lastAAt <= c.tanoshiiWindowMs ||
+                            this.now - this.lastSoftAAt <= c.softAWindowMs)) ? "tanoshii" : "sugoi";
+      }
+      // 溜め序盤の「あ」→片道シフト（あ の検出が溜め開始に遅れた場合の救済。
+      // 序盤に限るのは、ご のフリッカで顎が開いて見えた時に すごい が化けるのを防ぐため）
+      if (!c.disableTanoshii && this.ch.a && this.chargeMs <= 350) this.chargeType = "tanoshii";
+      this.chargeMs += dtMs;
+      if (this.chargeMs >= c.minChargeMs) this.readyUntil = this.now + c.readyGraceMs;
+      this.noChannelMs = 0;
+      ev.push({ type: "charge", chargeType: this.chargeType, chargeMs: Math.round(this.chargeMs) });
+    } else if (this.ch.round) {
+      // 「う」キープ中：トリガーは検知済み。顎が開いて「お」になるまで溜めは進まず、減衰もしない
+      this.noChannelMs = 0;
+    } else if (this.chargeMs > 0 && this.now < this.readyUntil) {
+      // 溜め完了の猶予中：「い」へ遷移する間、口の形が崩れても溜めを保持する
+      this.noChannelMs = 0;
+    } else if (this.chargeMs > 0) {
+      // 丸が切れたら速めに減衰し、どのチャンネルも無い状態が続いたら消す
+      this.chargeMs -= dtMs * (c.chargeDecayRate + 1);
+      if (!this.ch.a && !this.ch.i) {
+        this.noChannelMs = (this.noChannelMs || 0) + dtMs;
+        if (this.noChannelMs >= 300) this.chargeMs = 0;
+      } else this.noChannelMs = 0;
+      if (this.chargeMs <= 0) { this.chargeMs = 0; this.chargeType = null; }
+    }
+
+    // ---- 発射（い エッジ／溜め完了時に い が先行していた場合） ----
+    const readyCrossed = (this.prevChargeMs || 0) < c.minChargeMs && this.chargeMs >= c.minChargeMs;
+    if (((edgeI) || (readyCrossed && this.ch.i)) && !this.iLock && !inCooldown && this.chargeMs >= c.minChargeMs) {
+      ev.push({
+        type: "jump",
+        kind: this.chargeType === "tanoshii" ? "float" : "big",
+        word: this.chargeType === "tanoshii" ? "たのしい" : "すごい",
+        via: "i-edge", chargeMs: Math.round(this.chargeMs),
+      });
+      this._afterFire();
+      return ev;
+    }
+
+    // ---- オーバーフロー発射（救済） ----
+    // 暴発は「同じ溜めに対して1回だけ」。丸を一度離すまで再溜めしない
+    // （うーーーと言い続けるだけで跳び続けられる抜け道を塞ぐ）。
+    if (this.chargeMs >= c.overflowMs && this.ch.round && !this.overflowLock) {
+      ev.push({
+        type: "jump",
+        kind: this.chargeType === "tanoshii" ? "float" : "big",
+        word: this.chargeType === "tanoshii" ? "たのしい" : "すごい",
+        via: "overflow", chargeMs: Math.round(this.chargeMs),
+      });
+      this._afterFire();
+      this.overflowLock = true;
+      return ev;
+    }
+    if (!this.ch.round) this.overflowLock = false;
+
+    return ev;
+  }
+
+  /* オートゲイン用：ピークが maxHoldMs の間 90% 以上を保った時だけ最大値として学習。
+     ただし基準スケールの45%未満のピークは「その人の最大値」として学習しない
+     （小さすぎる口は弱信号として扱い、スタッフのブーストで救う領域）。 */
+  _learnMax(key, value, dtMs) {
+    const ref = { A: this.cfg.scaleRefA, Round: this.cfg.scaleRefRound, I: this.cfg.scaleRefI }[key];
+    if (value < ref * 0.45) { this["_cand" + key] = null; this["_candMs" + key] = 0; return; }
+    const maxKey = "max" + key, candKey = "_cand" + key, msKey = "_candMs" + key;
+    if (value > (this[maxKey] || 0)) {
+      if (this[candKey] != null && value >= this[candKey] * 0.9) {
+        this[msKey] += dtMs;
+        if (value > this[candKey]) this[candKey] = value;
+        if (this[msKey] >= this.cfg.maxHoldMs) { this[maxKey] = this[candKey]; this[candKey] = null; this[msKey] = 0; }
+      } else { this[candKey] = value; this[msKey] = 0; }
+    } else if (this[candKey] != null && value < this[candKey] * 0.9) {
+      this[candKey] = null; this[msKey] = 0;
+    }
+  }
+
+  _afterFire() {
+    this.chargeMs = 0;
+    this.readyUntil = -Infinity;
+    this.chargeType = null;
+    this.cooldownUntil = this.now + this.cfg.cooldownMs;
+    this.iLock = true;   // 「い」を離すまで再発射しない
+  }
+
+  _hardReset() {
+    const keepBase = this.baseline;
+    const keepMax = { a: this.maxA, r: this.maxRound, i: this.maxI };
+    this.resetAll();
+    this.baseline = keepBase;
+    this.maxA = keepMax.a; this.maxRound = keepMax.r; this.maxI = keepMax.i;
+    this.now = 0;
+  }
+
+  /* スタッフ用：強制ジャンプ（アシストキー） */
+  assistJump(kind) {
+    return { type: "jump", kind: kind || "small", word: null, via: "assist", chargeMs: 0 };
+  }
+
+  /* 現在の可視化用スナップショット */
+  snapshot() {
+    const base = this.baseline || { pucker: 0, jawOpen: 0.05, smile: 0.05, stretch: 0 };
+    const sc = this._scales();
+    const e = this.ema || { pucker: 0, jawOpen: 0, smile: 0, stretch: 0 };
+    return {
+      hasBaseline: !!this.baseline,
+      blank: this.stillMs >= this.cfg.blankAfterMs,
+      move: this.moveEma,
+      sA: Math.max(0, e.jawOpen - base.jawOpen) / sc.a,
+      sRound: Math.max(0, e.pucker - base.pucker) / sc.round,
+      sI: Math.max(0, Math.max(e.smile - base.smile, e.stretch - base.stretch)) / sc.i,
+      ch: Object.assign({}, this.ch),
+      charging: this.charging,
+      chargeMs: Math.round(this.chargeMs),
+      chargeType: this.chargeType,
+      boost: this.boost,
+    };
+  }
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { VoiceInput, VOICE_DEFAULTS };
+</script>
+<script type="module">
+/* =========================================================
+   1. 定数・設定
+========================================================= */
+const $ = id => document.getElementById(id);
+const VERSION = "v0.9.0"; // 2026-12-15
+const CANVAS_W = 960;
+const CANVAS_H = 540;
+
+const FRAME_X = 215;
+const LANE_Y = 405;
+const PX_PER_SEC = 230;
+
+const GOOD_WINDOW_SEC = 0.20;
+const HIT_WINDOW_SEC = 0.35;
+const MINE_WINDOW_SEC = 0.6;
+const GAME_END_SEC = 68;
+
+const CHARGE_MS_MAX = 420;
+const TONGUE_THRESH = 0.3;
+const TITLE_GUARD_MS = 1500;
+const BOW_DELTA_THRESH = 0.06;
+const BOW_HOLD_MS = 200;
+const BOW_COOLDOWN_MS = 2000;
+const RANKING_STORAGE_KEY = "taikoRankingV1";
+
+const MOODS = ["激怒","怒り","不機嫌","ちょい不機嫌","普通","ご機嫌","超ご機嫌","恍惚","成仏"];
+const VOICE_TIMES = [4,13,22,30,40,48,52,63];
+
+const canvas = $("game");
+const ctx = canvas.getContext("2d");
+const core = new VoiceInput();
+core.cfg.disableTanoshii = true; // たのしい誤判定防止
+
+/* =========================================================
+   2. 画像・音声（合成SE / BGM）
+========================================================= */
+const bossImgOssan = new Image();
+const bossImgBeauty = new Image();
+bossImgBeauty.src = "assets/boss-beauty.webp";
+let bossImg = bossImgOssan;
+bossImgOssan.src = "assets/boss-ossan.webp";
+
+let audioCtx = null;
+function ensureAudio(){
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+  }catch(e){}
+}
+
+function tone(freq, dur, type, vol, delay, slideTo){
+  if(!audioCtx) return;
+  const t0 = audioCtx.currentTime + (delay || 0);
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type || "sine";
+  o.frequency.setValueAtTime(freq, t0);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+  g.gain.setValueAtTime(vol || 0.12, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g);
+  g.connect(audioCtx.destination);
+  o.start(t0);
+  o.stop(t0 + dur + 0.03);
+}
+
+const SE = {
+  don(){ tone(150, 0.22, "sine", 0.30, 0, 55); },
+  ka(){ tone(1800, 0.06, "square", 0.06); tone(900, 0.05, "square", 0.04, 0.01); },
+  miss(){ tone(140, 0.18, "sawtooth", 0.05); },
+  mineOk(){ tone(880, 0.12, "triangle", 0.10); tone(1175, 0.16, "triangle", 0.10, 0.09); },
+  mineNg(){ tone(220, 0.35, "sawtooth", 0.09, 0, 110); },
+  kyuin(){ [1568,2093,2637,3136].forEach((f, i) => tone(f, 0.16, "square", 0.05, i * 0.05)); },
+  fanfare(){ [523,659,784,1047,1319].forEach((f, i) => tone(f, 0.22, "square", 0.09, i * 0.12)); },
+};
+
+/* BGM：天国と地獄（オッフェンバック、競技用BGM）合成ループ */
+const BGM_NOTES = [ // 天国と地獄（PD楽譜から自前採譜、[周波数,tick] 384tick=四分音符）
+  [440,192],[659,192],[659,192],[740,192],[659,192],[587,192],
+  [587,192],[740,192],[784,192],[988,192],[1175,192],[988,192],
+  [988,192],[880,192],[880,192],[988,192],[554,192],[554,192],
+  [988,192],[880,192],[587,192],[587,192],[740,192],[831,96],
+  [740,192],[659,192],[740,192],[659,192],[831,96],[740,192],
+  [659,192],[740,192],[659,192],
+];
+const BGM_BASS = [110,147,98,147,110,147,165,110];
+let bgmStep = 0;
+let bgmNextAt = 0;
+
+function bgmTick(){
+  if(state !== "playing" || !audioCtx) return;
+  const nowT = gameTime();
+  const bpm = (nowT >= 52 && nowT <= 62) ? 212 : 184; // 連打で加速
+  const stepMs = 60000 / bpm / 2;
+  const nowMs = performance.now();
+  if(bgmNextAt < nowMs) bgmNextAt = nowMs;
+  while(bgmNextAt < nowMs + 120){
+    const [f, len] = BGM_NOTES[bgmStep % BGM_NOTES.length];
+    const delay = (bgmNextAt - nowMs) / 1000;
+    tone(f, stepMs * len / 192 / 1000 * 0.92, "triangle", 0.06, delay);
+    if(bgmStep % 4 === 0){
+      tone(BGM_BASS[(bgmStep / 4 | 0) % BGM_BASS.length], stepMs * 3.6 / 1000, "sine", 0.07, delay);
+    }
+    bgmStep++;
+    bgmNextAt += stepMs * len / 192;
+  }
+}
+
+/* =========================================================
+   3. 譜面・セリフデータ
+========================================================= */
+// type: don=すごい / ka=さすが / mine=無言キープ / renda=連打バー
+function buildChart(){
+  const notes = [];
+  const don = t => notes.push({t, type:"don", hit:false, missed:false});
+  const ka  = t => notes.push({t, type:"ka", hit:false, missed:false});
+  const mine= t => notes.push({t, type:"mine", hit:false, missed:false, done:false});
+  // 序盤 4〜20秒：すごい単発（チュートリアル兼キャリブレーション）
+  [4,7,10,13,16,19].forEach(don);
+  // 中盤前半 21〜31秒：すごい／さすが交互（2.5秒おき）
+  let t = 21;
+  for(const s of ["don","ka","don","ka"]){ (s === "don" ? don : ka)(t); t += 2.5; }
+  // 中盤 33〜37秒：短いスマイル（記念写真の予行演習）
+  notes.push({t:33, type:"renda", end:37, count:0, done:false, short:true});
+  // 中盤後半 39〜49秒：交互再開
+  t = 39;
+  for(const s of ["don","ka","don","ka","don"]){ (s === "don" ? don : ka)(t); t += 2.5; }
+  // 終盤 52〜62秒：連打バー
+  notes.push({t:52, type:"renda", end:62, count:0, done:false});
+  return notes;
+}
+
+const BOSS_VOICE = [
+  "assets/voice/boss-01.mp3",
+  "assets/voice/boss-02.mp3",
+  "assets/voice/boss-03.mp3",
+  "assets/voice/boss-04.mp3",
+  "assets/voice/boss-05.mp3",
+  "assets/voice/boss-06.mp3",
+  "assets/voice/boss-07.mp3",
+  "assets/voice/boss-08.mp3"
+];
+const BOSS_VOICE_F = [
+  "assets/voice/bossf-01.mp3",
+  "assets/voice/bossf-02.mp3",
+  "assets/voice/bossf-03.mp3",
+  "assets/voice/bossf-04.mp3",
+  "assets/voice/bossf-05.mp3",
+  "assets/voice/bossf-06.mp3",
+  "assets/voice/bossf-07.mp3",
+  "assets/voice/bossf-08.mp3"
+];
+
+const LINES = [
+  [0,"月一面談開始。俺のご機嫌＝君の評価だ"],
+  [4,"昨日ゴルフでベストスコア出てさ〜"],
+  [13,"君は俺の若い頃に似てるな〜"],
+  [22,"今期の売上V字回復、俺のおかげかな？"],
+  [30,"君の評価、俺が決めてるからね（圧）"],
+  [33,"ちょっと笑ってみて。ほら、笑顔！"],
+  [40,"この面談、録画してるからね"],
+  [48,"もっと！もっと褒めなさい！！"],
+  [52,"最後に記念写真撮るぞ！笑え！笑え！"],
+  [63,"……よし、面談終了。帰ってよし！"],
+];
+
+const LINES_F = [
+  [0,"月一面談開始。私のご機嫌＝あなたの評価よ"],
+  [4,"昨日、ゴルフでベストスコア出たの"],
+  [13,"あなた、私の若い頃に似てるわね"],
+  [22,"売上V字回復、私のおかげかしら？"],
+  [30,"あなたの評価、私が決めてるからね"],
+  [33,"ちょっと笑ってみて。ほら、笑顔！"],
+  [40,"この面談、録画してるからね"],
+  [48,"もっと！もっと褒めなさい！"],
+  [52,"最後に記念写真撮るわよ！笑って！"],
+  [63,"……よし、面談終了。帰っていいわよ"],
+];
+
+/* =========================================================
+   4. ゲーム状態・ランキング
+========================================================= */
+let state = "title"; // title | playing | result
+let titleGuardUntil = 0;
+let chart = [];
+let startAt = 0;
+let gauge = 30;
+let combo = 0;
+let maxCombo = 0;
+let counts = {ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
+let judgeText = "";
+let judgeUntil = 0;
+let judgeAt = 0;
+let bossShake = 0;
+let particles = [];
+let floatingReactions = [];
+let flashFx = 0;
+let dispGauge = 30;
+let ghostGauge = 30;
+let milestonesHit = {};
+let mileText = "";
+let mileUntil = 0;
+let mileAt = 0;
+let voiceIdx = 0;
+
+function burst(x, y, color, n){
+  for(let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2;
+    const sp = 2 + Math.random() * 5;
+    particles.push({x, y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp - 2, life:1, color, r:3 + Math.random() * 5});
+  }
+}
+
+function pushReaction(emoji){
+  if(floatingReactions.length >= 10) floatingReactions.shift();
+  floatingReactions.push({
+    x: 472 + Math.random() * 54,
+    y: 266,
+    vy: -1.1 - Math.random() * 0.5,
+    alpha: 1,
+    emoji,
+  });
+}
+
+function loadRanking(){
+  try{ return JSON.parse(localStorage.getItem(RANKING_STORAGE_KEY) || "[]"); }catch(e){ return []; }
+}
+
+function saveRankingAuto(){
+  const list = loadRanking();
+  const [rank] = rankOf();
+  const d = new Date();
+  const hhmm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  list.push({name:hhmm, rank, gauge:Math.round(gauge), date:d.toISOString().slice(0, 10)});
+  list.sort((a, b) => b.gauge - a.gauge);
+  localStorage.setItem(RANKING_STORAGE_KEY, JSON.stringify(list.slice(0, 10)));
+}
+
+function toTitle(){
+  state = "title";
+  titleGuardUntil = performance.now() + TITLE_GUARD_MS;
+}
+
+function startGame(){
+  ensureAudio();
+  chart = buildChart();
+  voiceIdx = 0;
+  gauge = 30;
+  dispGauge = 30;
+  ghostGauge = 30;
+  milestonesHit = {};
+  floatingReactions = [];
+  combo = 0;
+  maxCombo = 0;
+  counts = {ryou:0, ka:0, fuka:0, mineOk:0, mineNg:0, renda:0};
+  startAt = performance.now();
+  bgmStep = 0;
+  bgmNextAt = 0;
+  state = "playing";
+}
+
+function gameTime(){
+  return (performance.now() - startAt) / 1000;
+}
+
+function rankOf(){
+  if(gauge >= 90) return ["S","伝説の太鼓持ち","上司が成仏し、ハンコを貰って華金の街へダッシュ！"];
+  if(gauge >= 65) return ["A","模範的イエスマン","無事、定時退社成功！"];
+  if(gauge >= 40) return ["B","愛想笑いレベル","なんとか退社。でも来週の飲み会に誘われる。"];
+  return ["C","明日から休日出勤","上司「君、ちょっと会議室来ようか」"];
+}
+
+/* =========================================================
+   5. 判定・ゲーム進行ロジック
+========================================================= */
+function findActiveRenda(now){
+  return chart.find(n => n.type === "renda" && now >= n.t && now <= n.end);
+}
+
+function rendaHit(){
+  if(state !== "playing") return;
+  const renda = findActiveRenda(gameTime());
+  if(!renda) return;
+  renda.count++;
+  counts.renda++;
+  gauge = Math.min(100, gauge + 0.7);
+  combo++;
+  maxCombo = Math.max(maxCombo, combo);
+  SE.ka();
+  bossShake = 6;
+}
+
+function judge(kind){ // kind: don | ka
+  if(state !== "playing") return;
+  const now = gameTime();
+  if(findActiveRenda(now)) return; // 連打中は「い」の口だけが数えられる（スマイル強要）
+
+  // 地雷チェック：地雷の窓で口を開けたら誤爆
+  const mineNote = chart.find(n => n.type === "mine" && !n.done && Math.abs(now - n.t) <= MINE_WINDOW_SEC);
+  if(mineNote){
+    mineNote.done = true;
+    counts.mineNg++;
+    gauge = Math.max(0, gauge - 10);
+    combo = 0;
+    judgeText = "やります！と言ってしまった…";
+    judgeUntil = performance.now() + 1400;
+    SE.mineNg();
+    return;
+  }
+
+  // 通常ノーツ判定
+  let best = null;
+  let bestDiff = 1e9;
+  for(const n of chart){
+    if(n.type !== kind || n.hit || n.missed) continue;
+    const d = Math.abs(now - n.t);
+    if(d < bestDiff){ bestDiff = d; best = n; }
+  }
+  if(best && bestDiff <= HIT_WINDOW_SEC){
+    best.hit = true;
+    const ryou = bestDiff <= GOOD_WINDOW_SEC;
+    counts[ryou ? "ryou" : "ka"]++;
+    gauge = Math.min(100, gauge + (ryou ? 4 : 2.5));
+    combo++;
+    maxCombo = Math.max(maxCombo, combo);
+    judgeText = ryou ? "良" : "可";
+    judgeUntil = performance.now() + 700;
+    judgeAt = performance.now();
+    if(kind === "don") SE.don(); else SE.ka();
+    bossShake = ryou ? 14 : 8;
+    burst(FRAME_X, LANE_Y, kind === "don" ? "#ff5252" : "#42a5f5", ryou ? 36 : 18);
+    burst(FRAME_X, LANE_Y, "#ffd75e", ryou ? 18 : 8);
+    pushReaction(ryou ? (kind === "don" ? "👏" : "✨") : "👍");
+    if(ryou) flashFx = 1;
+  }
+}
+
+function update(){
+  if(state !== "playing") return;
+  const now = gameTime();
+  while(voiceIdx < VOICE_TIMES.length && now >= VOICE_TIMES[voiceIdx]){
+    const voiceSrc = (bossImg === bossImgBeauty ? BOSS_VOICE_F : BOSS_VOICE)[voiceIdx];
+    if(voiceSrc){
+      const a = new Audio(voiceSrc);
+      a.volume = 0.9;
+      a.play().catch(() => {});
+    }
+    voiceIdx++;
+  }
+  for(const n of chart){
+    if(n.type === "mine" && !n.done && now > n.t + MINE_WINDOW_SEC){
+      n.done = true;
+      counts.mineOk++;
+      gauge = Math.min(100, gauge + 4);
+      judgeText = "回避成功（無言）";
+      judgeUntil = performance.now() + 1000;
+      SE.mineOk();
+    }
+    if((n.type === "don" || n.type === "ka") && !n.hit && !n.missed && now > n.t + HIT_WINDOW_SEC){
+      n.missed = true;
+      counts.fuka++;
+      gauge = Math.max(0, gauge - 1);
+      combo = 0;
+      judgeText = "不可";
+      judgeUntil = performance.now() + 700;
+      judgeAt = performance.now();
+      SE.miss();
+    }
+  }
+  if(now >= GAME_END_SEC){
+    state = "result";
+    SE.fanfare();
+    for(let i = 0; i < 5; i++){
+      burst(150 + i * 165, 120, ["#ffd75e","#ff5252","#42a5f5","#7ee787","#e8dcff"][i], 40);
+    }
+    saveRankingAuto();
+  }
+}
+
+/* =========================================================
+   6. 描画ユーティリティ・画面描画
+========================================================= */
+function roundRect(x, y, w, h, r){
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function getKanaState(snap){
+  const ratio = Math.min(1, snap.chargeMs / CHARGE_MS_MAX);
+  const ready = snap.chargeMs >= CHARGE_MS_MAX;
+  const kana = snap.ch.i
+    ? "い"
+    : snap.ch.round
+      ? (snap.charging ? "お" : "う")
+      : snap.ch.a
+        ? "あ"
+        : "－";
+  return {kana, ratio, ready};
+}
+
+function drawMirroredVideoTile(x, y, w, h, radius, fallbackColor){
+  ctx.save();
+  roundRect(x, y, w, h, radius);
+  ctx.clip();
+  const vid = $("video");
+  if(vid && vid.videoWidth){
+    ctx.translate(x + w, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(vid, 0, 0, w, h);
+  } else {
+    ctx.fillStyle = fallbackColor;
+    ctx.fillRect(x, y, w, h);
+  }
+  ctx.restore();
+}
+
+function drawZoomMicIcon(cx, cy, active, muted){
+  ctx.save();
+  ctx.strokeStyle = active ? "#3fb950" : (muted ? "#9a9aa5" : "#e8e8ec");
+  ctx.fillStyle = active ? "#3fb950" : (muted ? "#9a9aa5" : "#e8e8ec");
+  ctx.lineWidth = 1.6;
+  // マイクカプセル
+  roundRect(cx - 2.5, cy - 6.5, 5, 8.5, 2.5);
+  ctx.fill();
+  // U字ホルダーとスタンド
+  ctx.beginPath();
+  ctx.arc(cx, cy - 0.5, 5, 0, Math.PI, false);
+  ctx.moveTo(cx, cy + 4.5);
+  ctx.lineTo(cx, cy + 7.5);
+  ctx.moveTo(cx - 3.5, cy + 7.5);
+  ctx.lineTo(cx + 3.5, cy + 7.5);
+  ctx.stroke();
+  if(muted){
+    ctx.strokeStyle = "#f44336";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 6.5, cy + 6.5);
+    ctx.lineTo(cx + 6.5, cy - 6.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPinIcon(x, y){
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.62)";
+  roundRect(x, y, 26, 24, 5);
+  ctx.fill();
+  ctx.translate(x + 13, y + 12);
+  ctx.rotate(0.45);
+  ctx.fillStyle = "#e8e8ec";
+  ctx.fillRect(-4, -6, 8, 2.5);
+  ctx.fillRect(-2.5, -3.5, 5, 4.5);
+  ctx.fillRect(-5, 1, 10, 2);
+  ctx.strokeStyle = "#e8e8ec";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, 3);
+  ctx.lineTo(0, 7.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawNameLabel(x, y, h, text, opt){
+  const active = opt ? !!opt.active : true;
+  const muted = opt ? !!opt.muted : false;
+  ctx.font = "bold 14px sans-serif";
+  ctx.fillStyle = "rgba(0,0,0,.65)";
+  roundRect(x + 6, y + h - 30, ctx.measureText(text).width + 42, 24, 5);
+  ctx.fill();
+  drawZoomMicIcon(x + 19, y + h - 18, active, muted);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 14px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(text, x + 32, y + h - 13);
+}
+
+function drawHeader(){
+  // Zoom風タイトルバー
+  ctx.fillStyle = "#232329";
+  ctx.fillRect(0, 0, CANVAS_W, 34);
+  ctx.fillStyle = "#e8e8ec";
+  ctx.font = "15px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("月一面談（1on1）  |  部長が画面を共有しています", 14, 22);
+
+  // 暗号化シールド＋通信状態＋経過時間
+  ctx.save();
+  ctx.fillStyle = "#2e7d32";
+  ctx.beginPath();
+  ctx.moveTo(380, 9);
+  ctx.lineTo(388, 12);
+  ctx.lineTo(387, 20);
+  ctx.lineTo(380, 25);
+  ctx.lineTo(373, 20);
+  ctx.lineTo(372, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(376.5, 17);
+  ctx.lineTo(379.5, 20);
+  ctx.lineTo(384, 14);
+  ctx.stroke();
+  for(let b = 0; b < 4; b++){
+    ctx.fillStyle = "#3fb950";
+    ctx.fillRect(396 + b * 4.5, 22 - (b + 1) * 3, 3, (b + 1) * 3);
+  }
+  ctx.fillStyle = "#b8b8c4";
+  ctx.font = "12px sans-serif";
+  if(state === "playing"){
+    const sec = Math.max(0, Math.floor(gameTime()));
+    const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+    const ss = String(sec % 60).padStart(2, "0");
+    ctx.fillText(mm + ":" + ss, 422, 22);
+  } else {
+    ctx.fillText("待機中", 422, 22);
+  }
+  ctx.restore();
+
+  ctx.fillStyle = "#9a9aa5";
+  ctx.font = "12px sans-serif";
+  ctx.fillText(VERSION, 540, 22);
+
+  // 右上「表示」切替風ミニボタン
+  ctx.fillStyle = "#32323a";
+  roundRect(846, 6, 38, 22, 5);
+  ctx.fill();
+  ctx.fillStyle = "#d4d4dc";
+  for(let r = 0; r < 2; r++){
+    for(let c = 0; c < 2; c++){
+      ctx.fillRect(852 + c * 6, 12 + r * 6, 4.5, 4.5);
+    }
+  }
+  ctx.font = "10px sans-serif";
+  ctx.fillText("表示", 865, 21);
+
+  ctx.fillStyle = "#e53935";
+  ctx.beginPath();
+  ctx.arc(895, 17, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e8e8ec";
+  ctx.font = "15px sans-serif";
+  ctx.fillText("REC", 906, 22);
+  // プライバシー表示（実機っぽく）
+  ctx.fillStyle = "rgba(63,185,80,.18)";
+  roundRect(600, 5, 240, 24, 6);
+  ctx.fill();
+  ctx.fillStyle = "#7ee787";
+  ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("🔒 顔画像は保存・録画されません", 720, 21);
+  ctx.textAlign = "left";
+}
+
+function drawTitleScreen(){
+  // Zoom待機室風タイトル
+  ctx.textAlign = "center";
+  // 左タイル（自分・カメラ＝立ち位置調整用）
+  {
+    const x = 90, y = 64, w = 300, h = 190;
+    drawMirroredVideoTile(x, y, w, h, 12, "#232329");
+    ctx.strokeStyle = "#3fb950";
+    ctx.lineWidth = 3;
+    roundRect(x, y, w, h, 12);
+    ctx.stroke();
+    // 顔位置ガイド（楕円）
+    ctx.strokeStyle = "rgba(255,215,94,.8)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h / 2 - 8, 62, 78, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(0,0,0,.65)";
+    ctx.fillRect(x, y + h - 28, w, 28);
+    drawZoomMicIcon(x + 18, y + h - 14, false, true);
+    ctx.fillStyle = "#fff";
+    ctx.font = "15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("自分（太鼓持ち）", x + 32, y + h - 9);
+    ctx.textAlign = "center";
+  }
+  // 中央：待機室ミーティング情報カード
+  {
+    const mx = 404, my = 72, mw = 152, mh = 174;
+    ctx.fillStyle = "#222229";
+    roundRect(mx, my, mw, mh, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#3a3a46";
+    ctx.lineWidth = 1.5;
+    roundRect(mx, my, mw, mh, 10);
+    ctx.stroke();
+    ctx.fillStyle = "#2d8cff";
+    roundRect(mx + 14, my + 12, mw - 28, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("会議情報", mx + mw / 2, my + 27);
+    ctx.fillStyle = "#c8c8d4";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("ID: 893-1919-4140", mx + mw / 2, my + 58);
+    ctx.fillText("パスコード: ****", mx + mw / 2, my + 80);
+    ctx.fillText("ホスト: 部長", mx + mw / 2, my + 102);
+    ctx.fillText("待機室: 有効", mx + mw / 2, my + 124);
+    ctx.fillStyle = "rgba(45,140,255,.2)";
+    roundRect(mx + 20, my + 138, mw - 40, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = "#6bb2ff";
+    ctx.font = "bold 11px sans-serif";
+    ctx.fillText("参加待機中", mx + mw / 2, my + 153);
+  }
+  // 右タイル（部長・ホスト）
+  const tx = 570, ty = 64, tw = 300, th = 190;
+  ctx.fillStyle = "#232329";
+  roundRect(tx, ty, tw, th, 12);
+  ctx.fill();
+  ctx.strokeStyle = "#3a3a44";
+  ctx.lineWidth = 2;
+  roundRect(tx, ty, tw, th, 12);
+  ctx.stroke();
+  if(bossImg.complete && bossImg.naturalWidth){
+    const cw = bossImg.naturalWidth / 3, ch = bossImg.naturalHeight / 3;
+    ctx.save();
+    roundRect(tx, ty, tw, th, 12);
+    ctx.clip();
+    // セルをタイルにcover-fit（収縮防止）
+    const scale = Math.max(tw / cw, th / ch);
+    const dw = cw * scale, dh = ch * scale;
+    ctx.drawImage(bossImg, cw * 1, ch * 1, cw, ch, tx + (tw - dw) / 2, ty + (th - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+  drawPinIcon(tx + tw - 34, ty + 8);
+  ctx.fillStyle = "rgba(0,0,0,.65)";
+  ctx.fillRect(tx, ty + th - 28, tw, 28);
+  drawZoomMicIcon(tx + 18, ty + th - 14, true, false);
+  ctx.fillStyle = "#fff";
+  ctx.font = "15px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("部長（ホスト）", tx + 32, ty + th - 9);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#9a9aa5";
+  ctx.font = "17px sans-serif";
+  ctx.fillText("ホストが会議を開始するのを待っています…", 480, 292);
+  ctx.fillStyle = "#ffd75e";
+  ctx.font = "bold 52px sans-serif";
+  ctx.fillText("太鼓持ちの達人", 480, 356);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("〜AIに仕事を奪われ、残ったのはヨイショだけだった〜", 480, 392);
+  ctx.font = "20px sans-serif";
+  ctx.fillStyle = "#e8dcff";
+  ctx.fillText("赤● す〜ご〜い！　青○ さ〜す〜が！　連打＝愛想笑いキープ", 480, 430);
+  ctx.fillStyle = "#ffd75e";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText("お辞儀（頭を下げる）か Enter で会議に参加", 480, 472);
+  const ranking = loadRanking();
+  if(ranking.length){
+    ctx.fillStyle = "#9a9aa5";
+    ctx.font = "16px sans-serif";
+    ctx.fillText(
+      "太鼓持ちランキング：" + ranking.slice(0, 3).map((r, i) => (i + 1) + "位 " + r.name + "(" + r.rank + ")").join("　"),
+      480,
+      508
+    );
+  }
+  drawToolbar();
+}
+
+function drawSelfTile(){
+  const x = 40, y = 44, w = 400, h = 262;
+  drawMirroredVideoTile(x, y, w, h, 8, "#2a2a30");
+  const speaking = performance.now() < judgeUntil;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = speaking ? "#3fb950" : "#3a3a42";
+  roundRect(x, y, w, h, 8);
+  ctx.stroke();
+  drawNameLabel(x, y, h, "自分（太鼓持ち）", {muted:!speaking, active:speaking});
+  // 口判定のかな表示（右上バッジ）
+  const snap = core.snapshot();
+  const {kana: baseKana, ratio, ready} = getKanaState(snap);
+  const kana = performance.now() < flashUntil ? flashText : baseKana;
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  roundRect(x + w - 118, y + 10, 108, 74, 10);
+  ctx.fill();
+  ctx.fillStyle = ready ? "#e2541e" : "#16202f";
+  ctx.font = "bold " + (kana.length > 2 ? 30 : 44) + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(kana, x + w - 64, y + 62);
+  ctx.fillStyle = "#e8e8ec";
+  roundRect(x + w - 118, y + 90, 108, 10, 5);
+  ctx.fill();
+  ctx.fillStyle = "#e2541e";
+  roundRect(x + w - 118, y + 90, Math.max(10, 108 * ratio), 10, 5);
+  ctx.fill();
+}
+
+function drawBossTile(now, shakeX){
+  const moodIdx = Math.max(0, Math.min(8, Math.floor(gauge / 100 * 9)));
+  const x = 456, y = 44, w = 464, h = 262;
+  if(bossImg.complete && bossImg.naturalWidth){
+    const cw = bossImg.naturalWidth / 3, ch = bossImg.naturalHeight / 3;
+    const sx = (moodIdx % 3) * cw, sy = Math.floor(moodIdx / 3) * ch;
+    ctx.save();
+    roundRect(x + shakeX, y, w, h, 8);
+    ctx.clip();
+    ctx.drawImage(bossImg, sx, sy, cw, ch, x + shakeX, y, w, h);
+    ctx.restore();
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#3fb950";
+  roundRect(x + shakeX, y, w, h, 8);
+  ctx.stroke();
+  drawPinIcon(x + w - 34 + shakeX, y + 8);
+  drawNameLabel(x + shakeX, y, h, "部長（" + MOODS[moodIdx] + "）", {muted:false, active:true});
+  // セリフ字幕
+  let line = "";
+  for(const [t, s] of (bossImg === bossImgBeauty ? LINES_F : LINES)){
+    if(now >= t) line = s;
+  }
+  ctx.font = "bold 20px sans-serif";
+  const lw = Math.min(w - 24, ctx.measureText(line).width + 28);
+  ctx.fillStyle = "rgba(0,0,0,.72)";
+  roundRect(x + (w - lw) / 2 + shakeX, y + h - 74, lw, 34, 8);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.fillText(line, x + w / 2 + shakeX, y + h - 50);
+
+  // ご機嫌バー（パチンコ演出：バウンド＋残像＋先端発光＋虹MAX）
+  dispGauge += (gauge - dispGauge) * 0.18 + (gauge > dispGauge ? 0.6 : 0);
+  if(Math.abs(gauge - dispGauge) < 0.3) dispGauge = gauge;
+  ghostGauge += (gauge - ghostGauge) * 0.03;
+  for(const m of [50, 80, 100]){
+    if(gauge >= m && !milestonesHit[m] && state === "playing"){
+      milestonesHit[m] = true;
+      flashFx = 1.6;
+      SE.kyuin();
+      mileText = m === 100 ? "ご機嫌MAX！！成仏確定！！" : "ご機嫌 " + m + " 突破！";
+      mileAt = performance.now();
+      mileUntil = mileAt + 1400;
+      burst(x + w / 2, y + h, "#ffd75e", 50);
+    }
+  }
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  roundRect(x + shakeX, y + h + 6, w, 16, 8);
+  ctx.fill();
+  // 残像帯（白）
+  ctx.fillStyle = "rgba(255,255,255,.75)";
+  roundRect(x + shakeX, y + h + 6, Math.max(14, w * Math.min(100, ghostGauge) / 100), 16, 8);
+  ctx.fill();
+  const gg = ctx.createLinearGradient(x, 0, x + w, 0);
+  if(gauge >= 100){
+    const hue = (performance.now() / 4) % 360;
+    gg.addColorStop(0, "hsl(" + hue + ",100%,60%)");
+    gg.addColorStop(0.5, "hsl(" + ((hue + 120) % 360) + ",100%,60%)");
+    gg.addColorStop(1, "hsl(" + ((hue + 240) % 360) + ",100%,60%)");
+  } else {
+    gg.addColorStop(0, "#35b6d9");
+    gg.addColorStop(0.65, "#ffd75e");
+    gg.addColorStop(1, "#e2541e");
+  }
+  ctx.fillStyle = gg;
+  roundRect(x + shakeX, y + h + 6, Math.max(14, w * Math.min(103, dispGauge) / 100), 16, 8);
+  ctx.fill();
+  // 先端発光
+  const tipX = x + shakeX + w * Math.min(100, dispGauge) / 100;
+  ctx.fillStyle = "rgba(255,255,255,.95)";
+  ctx.beginPath();
+  ctx.arc(tipX, y + h + 14, 9 + Math.sin(performance.now() / 60) * 2.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawChargeNote(x, laneY, barColor, circleColor, guideText, hitText){
+  ctx.fillStyle = barColor;
+  roundRect(x - 0.55 * PX_PER_SEC, laneY - 16, 0.55 * PX_PER_SEC, 32, 16);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 17px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(guideText, x - 0.28 * PX_PER_SEC, laneY + 6);
+  ctx.beginPath();
+  ctx.arc(x, laneY, 52, 0, Math.PI * 2);
+  ctx.fillStyle = circleColor;
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 30px sans-serif";
+  ctx.fillText(hitText, x, laneY + 11);
+}
+
+function drawLaneAndNotes(now){
+  // レーン（本家よろしく太く）
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  ctx.fillRect(0, LANE_Y - 78, CANVAS_W, 156);
+  ctx.fillStyle = "rgba(255,215,94,.18)";
+  ctx.fillRect(0, LANE_Y - 78, CANVAS_W, 6);
+  ctx.fillRect(0, LANE_Y + 72, CANVAS_W, 6);
+  // 画面共有中の緑枠とタブ
+  ctx.save();
+  ctx.strokeStyle = "#3fb950";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(3, 329, CANVAS_W - 6, 153);
+  ctx.fillStyle = "#2ea043";
+  roundRect(846, 329, 102, 18, 4);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 11px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("画面を共有中", 897, 342);
+  ctx.restore();
+
+  // 判定枠＝太鼓面（大きめ）
+  ctx.beginPath();
+  ctx.arc(FRAME_X, LANE_Y, 70, 0, Math.PI * 2);
+  ctx.fillStyle = "#c62828";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#7f1414";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(FRAME_X, LANE_Y, 56, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff8ec";
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#ffd75e";
+  ctx.stroke();
+  // 太鼓の鋲
+  ctx.fillStyle = "#37474f";
+  for(let i = 0; i < 10; i++){
+    const a = i / 10 * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(FRAME_X + Math.cos(a) * 63, LANE_Y + Math.sin(a) * 63, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#8d6e63";
+  ctx.font = "bold 17px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("判定", FRAME_X, LANE_Y + 6);
+
+  // ノーツ
+  for(const n of chart){
+    if(n.type === "renda"){
+      const x1 = FRAME_X + (n.t - now) * PX_PER_SEC;
+      const x2 = FRAME_X + (n.end - now) * PX_PER_SEC;
+      if(x2 < 0 || x1 > CANVAS_W) continue;
+      ctx.fillStyle = "rgba(255,183,0,.85)";
+      roundRect(Math.max(0, x1), LANE_Y - 34, Math.min(CANVAS_W, x2) - Math.max(0, x1), 68, 34);
+      ctx.fill();
+      ctx.fillStyle = "#5a3a00";
+      ctx.font = "bold 26px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        (n.short ? "笑顔キープ！ " : "記念写真！愛想笑いキープ！ ") + n.count,
+        Math.max(160, (x1 + x2) / 2),
+        LANE_Y + 9
+      );
+      continue;
+    }
+    const x = FRAME_X + (n.t - now) * PX_PER_SEC;
+    if(x < -160 || x > 1120) continue;
+    const done = n.hit || n.missed || (n.type === "mine" && n.done);
+    ctx.globalAlpha = done ? 0.25 : 1;
+    if(n.type === "don"){
+      drawChargeNote(x, LANE_Y, "rgba(229,57,53,.45)", "#e53935", "す〜ご〜", "い！");
+    } else if(n.type === "ka"){
+      drawChargeNote(x, LANE_Y, "rgba(66,165,245,.45)", "#42a5f5", "さ〜す〜", "が！");
+    } else if(n.type === "mine"){
+      ctx.beginPath();
+      ctx.arc(x, LANE_Y, 52, 0, Math.PI * 2);
+      ctx.fillStyle = "#8e24aa";
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 40px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("×", x, LANE_Y + 2);
+      ctx.font = "bold 15px sans-serif";
+      ctx.fillText("休日出勤", x, LANE_Y + 30);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawFloatingReactions(){
+  if(!floatingReactions.length) return;
+  floatingReactions = floatingReactions.filter(r => r.alpha > 0.02);
+  ctx.save();
+  ctx.font = "22px sans-serif";
+  ctx.textAlign = "center";
+  for(const r of floatingReactions){
+    r.y += r.vy;
+    r.alpha -= 0.022;
+    ctx.globalAlpha = Math.max(0, r.alpha);
+    ctx.fillText(r.emoji, r.x, r.y);
+  }
+  ctx.restore();
+}
+
+function drawParticlesAndPopups(){
+  // パーティクル
+  particles = particles.filter(p => p.life > 0);
+  for(const p of particles){
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.25;
+    p.life -= 0.03;
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  drawFloatingReactions();
+  // ヒットフラッシュ（画面縁）
+  if(flashFx > 0){
+    ctx.strokeStyle = "rgba(255,215,94," + (flashFx * 0.8) + ")";
+    ctx.lineWidth = 14;
+    ctx.strokeRect(0, 0, CANVAS_W, CANVAS_H);
+    flashFx -= 0.06;
+  }
+  // 判定テキスト（ポップ）
+  if(performance.now() < judgeUntil){
+    const age = (performance.now() - judgeAt) / 700;
+    const scale = 1 + Math.max(0, 0.9 - age * 2.2);
+    ctx.save();
+    ctx.translate(FRAME_X, LANE_Y - 104);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = judgeText === "不可" ? "#9a9aa5" : "#ffd75e";
+    ctx.font = "bold 48px sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.7)";
+    ctx.lineWidth = 6;
+    ctx.strokeText(judgeText, 0, 0);
+    ctx.fillText(judgeText, 0, 0);
+    ctx.restore();
+  }
+  // 節目ポップ（パチンコ確定風）
+  if(performance.now() < mileUntil){
+    const age = (performance.now() - mileAt) / 1400;
+    const sc = 1 + Math.max(0, 1.1 - age * 2.6);
+    ctx.save();
+    ctx.translate(480, 300);
+    ctx.scale(sc, sc);
+    ctx.font = "bold 44px sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.8)";
+    ctx.lineWidth = 8;
+    ctx.strokeText(mileText, 0, 0);
+    ctx.fillStyle = "hsl(" + ((performance.now() / 3) % 360) + ",100%,65%)";
+    ctx.fillText(mileText, 0, 0);
+    ctx.restore();
+  }
+  // コンボ表示
+  if(state === "playing" && combo >= 3){
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 34px sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.7)";
+    ctx.lineWidth = 5;
+    const ct = combo + " コンボ！";
+    ctx.strokeText(ct, FRAME_X, LANE_Y - 160);
+    ctx.fillText(ct, FRAME_X, LANE_Y - 160);
+  }
+}
+
+function drawResultOverlay(){
+  // 人事評価シート風リザルト
+  ctx.fillStyle = "rgba(10,6,16,.93)";
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  const [rank, title, desc] = rankOf();
+  const px = 230, py = 52, pw = 500, ph = 380;
+  ctx.fillStyle = "#f7f4ec";
+  roundRect(px, py, pw, ph, 6);
+  ctx.fill();
+  ctx.fillStyle = "#1a1a1a";
+  ctx.textAlign = "center";
+  ctx.font = "bold 28px sans-serif";
+  ctx.fillText("人 事 評 価 シ ー ト", 480, py + 44);
+  ctx.font = "14px sans-serif";
+  ctx.fillStyle = "#555";
+  ctx.fillText("月一面談（1on1）／評価者：部長", 480, py + 70);
+  ctx.strokeStyle = "#1a1a1a";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px + 30, py + 84);
+  ctx.lineTo(px + pw - 30, py + 84);
+  ctx.stroke();
+
+  const rows = [
+    ["ヨイショ力（良）", counts.ryou],
+    ["忖度（可）", counts.ka],
+    ["スルー（不可）", counts.fuka],
+    ["愛想笑い（連打）", counts.renda],
+    ["最大コンボ", maxCombo],
+    ["上司ご機嫌度", Math.round(gauge)],
+  ];
+  ctx.font = "19px sans-serif";
+  rows.forEach((r, i) => {
+    const y = py + 118 + i * 34;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1a1a1a";
+    ctx.fillText(r[0], px + 50, y);
+    ctx.textAlign = "right";
+    ctx.font = "bold 21px sans-serif";
+    ctx.fillText(String(r[1]), px + pw - 60, y);
+    ctx.font = "19px sans-serif";
+    ctx.strokeStyle = "#ccc";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px + 40, y + 10);
+    ctx.lineTo(px + pw - 40, y + 10);
+    ctx.stroke();
+  });
+
+  // 総合評価スタンプ
+  ctx.save();
+  ctx.translate(px + pw - 96, py + ph - 64);
+  ctx.rotate(-0.18);
+  ctx.strokeStyle = "#c62828";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#c62828";
+  ctx.textAlign = "center";
+  ctx.font = "bold 52px sans-serif";
+  ctx.fillText(rank, 0, 8);
+  ctx.font = "bold 13px sans-serif";
+  ctx.fillText("総合評価", 0, 30);
+  ctx.restore();
+
+  // 拡散用QR（仮実装：飛び先未定のためQR風パターン）
+  {
+    const qx = px + pw - 190, qy = py + ph - 150, qs = 76, cell = qs / 21;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(qx - 4, qy - 4, qs + 8, qs + 8);
+    ctx.fillStyle = "#1a1a1a";
+    let seed = 42;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for(let r = 0; r < 21; r++){
+      for(let c = 0; c < 21; c++){
+        if(rnd() < 0.45) ctx.fillRect(qx + c * cell, qy + r * cell, cell, cell);
+      }
+    }
+    const finder = (fx, fy) => {
+      ctx.fillStyle = "#1a1a1a"; ctx.fillRect(fx, fy, cell * 7, cell * 7);
+      ctx.fillStyle = "#fff"; ctx.fillRect(fx + cell, fy + cell, cell * 5, cell * 5);
+      ctx.fillStyle = "#1a1a1a"; ctx.fillRect(fx + cell * 2, fy + cell * 2, cell * 3, cell * 3);
+    };
+    finder(qx, qy);
+    finder(qx + qs - cell * 7, qy);
+    finder(qx, qy + qs - cell * 7);
+    ctx.fillStyle = "#555";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("拡散用QR（仮）", qx + qs / 2, qy - 10);
+  }
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#1a1a1a";
+  ctx.font = "bold 21px sans-serif";
+  ctx.fillText("称号：" + title, px + 50, py + ph - 72);
+  ctx.font = "16px sans-serif";
+  ctx.fillStyle = "#444";
+  ctx.fillText(desc, px + 50, py + ph - 42);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd75e";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("📸 スマホで撮って持ち帰ろう（こちらでは保存しません）", 480, 468);
+  ctx.font = "18px sans-serif";
+  ctx.fillStyle = "#e8dcff";
+  ctx.fillText("Enter / お辞儀でタイトルに戻ります", 480, 500);
+}
+
+function drawToolbarCaret(x, y){
+  ctx.strokeStyle = "#9a9aa5";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y + 1);
+  ctx.lineTo(x, y - 2);
+  ctx.lineTo(x + 3, y + 1);
+  ctx.stroke();
+}
+
+function drawToolbarBadge(x, y, text, bg){
+  ctx.fillStyle = bg;
+  roundRect(x, y, text.length > 1 ? 18 : 14, 14, 7);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(text, x + (text.length > 1 ? 9 : 7), y + 10.5);
+}
+
+function drawToolbarIcon(type, cx, cy, speaking, chatCount){
+  ctx.save();
+  ctx.strokeStyle = "#e8e8ec";
+  ctx.fillStyle = "#e8e8ec";
+  ctx.lineWidth = 1.6;
+  if(type === "mic"){
+    drawZoomMicIcon(cx, cy, speaking, !speaking);
+    drawToolbarCaret(cx + 15, cy - 2);
+  } else if(type === "cam"){
+    roundRect(cx - 10, cy - 5.5, 13, 11, 2.5);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + 4, cy - 2);
+    ctx.lineTo(cx + 10, cy - 5.5);
+    ctx.lineTo(cx + 10, cy + 5.5);
+    ctx.lineTo(cx + 4, cy + 2);
+    ctx.closePath();
+    ctx.fill();
+    drawToolbarCaret(cx + 18, cy - 2);
+  } else if(type === "users"){
+    ctx.beginPath();
+    ctx.arc(cx - 3, cy - 4, 3.2, 0, Math.PI * 2);
+    ctx.arc(cx + 4.5, cy - 3.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx - 3, cy + 6.5, 6.2, Math.PI, 0);
+    ctx.arc(cx + 4.5, cy + 6.5, 4.8, Math.PI, 0);
+    ctx.fill();
+    drawToolbarBadge(cx + 9, cy - 11, "2", "#4a4a56");
+  } else if(type === "chat"){
+    roundRect(cx - 9, cy - 6.5, 18, 12, 3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy + 5.5);
+    ctx.lineTo(cx - 6, cy + 9.5);
+    ctx.lineTo(cx + 1, cy + 5.5);
+    ctx.stroke();
+    if(chatCount > 0) drawToolbarBadge(cx + 8, cy - 11, String(chatCount), "#e53935");
+  } else if(type === "share"){
+    ctx.fillStyle = "#3fb950";
+    roundRect(cx - 10, cy - 6.5, 20, 14, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#141418";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 4);
+    ctx.lineTo(cx, cy - 3.5);
+    ctx.moveTo(cx - 3.5, cy);
+    ctx.lineTo(cx, cy - 3.5);
+    ctx.lineTo(cx + 3.5, cy);
+    ctx.stroke();
+    drawToolbarCaret(cx + 18, cy - 2);
+  } else if(type === "react"){
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 2.8, cy - 2, 1.1, 0, Math.PI * 2);
+    ctx.arc(cx + 2.8, cy - 2, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1, 4, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+    drawToolbarCaret(cx + 16, cy - 2);
+  }
+  ctx.restore();
+}
+
+function drawToolbar(){
+  // Zoom風ツールバー
+  ctx.fillStyle = "#1f1f24";
+  ctx.fillRect(0, 492, CANVAS_W, 48);
+  const tools = [
+    ["mic", "ミュート"],
+    ["cam", "ビデオ"],
+    ["users", "参加者"],
+    ["chat", "チャット"],
+    ["share", "画面共有"],
+    ["react", "リアクション"],
+  ];
+  const speaking = state === "playing" && performance.now() < judgeUntil;
+  const nowSec = state === "playing" ? gameTime() : 0;
+  let chatCount = 0;
+  if(state === "playing"){
+    for(const [t] of LINES){ if(nowSec >= t) chatCount++; }
+  }
+  tools.forEach(([type, label], i) => {
+    const tx = 88 + i * 126;
+    drawToolbarIcon(type, tx, 509, speaking, chatCount);
+    ctx.fillStyle = type === "share" ? "#7ee787" : "#d8d8e0";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, tx, 533);
+  });
+  ctx.fillStyle = "#e53935";
+  roundRect(862, 502, 84, 28, 6);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 15px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("退出", 904, 522);
+
+  if(state === "result") drawResultOverlay();
+}
+
+function draw(){
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.fillStyle = "#16161a";
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  drawHeader();
+
+  if(state === "title"){
+    drawTitleScreen();
+    return;
+  }
+
+  const now = state === "playing" ? gameTime() : GAME_END_SEC;
+  // Zoom風レイアウト：左＝自分＋口判定／右上＝部長／下部＝ゲーム
+  const shakeX = bossShake > 0 ? (Math.random() - 0.5) * bossShake : 0;
+  if(bossShake > 0) bossShake *= 0.85;
+
+  drawSelfTile();
+  drawBossTile(now, shakeX);
+
+  // コンボ表示（レーン左上）
+  ctx.fillStyle = "#cbb8e8";
+  ctx.font = "bold 20px sans-serif";
+  ctx.textAlign = "left";
+  if(combo >= 2) ctx.fillText(combo + " コンボ", 40, 322);
+
+  drawLaneAndNotes(now);
+  drawParticlesAndPopups();
+  drawToolbar();
+}
+
+/* =========================================================
+   7. 入力イベント・デバッグ・UI配線
+========================================================= */
+let flashUntil = 0;
+let flashText = "";
+
+function flash(text){
+  flashText = text;
+  flashUntil = performance.now() + 800;
+}
+
+function setStatus(s){
+  $("status").textContent = s;
+}
+
+function toggleBoost(){
+  core.setBoost(!core.boost);
+  $("boostBtn").classList.toggle("on", core.boost);
+  setStatus(core.boost ? "激甘ブーストON" : "ブーストOFF");
+}
+
+function handleEvents(evs){
+  for(const e of evs){
+    if(e.type === "jump" && e.word === "すごい"){ flash("すごい！"); judge("don"); }
+    else if(e.type === "jump" && e.word === "たのしい"){ flash("たのしい！"); }
+    else if(e.type === "sasuga"){ flash("さすが！"); judge("ka"); }
+    else if(e.type === "baseline"){ setStatus("平常顔OK。部長をヨイショしよう！"); }
+    else if(e.type === "face-reset"){ setStatus("顔を見失った。カメラの前に戻ってね"); }
+  }
+}
+
+document.addEventListener("keydown", ev => {
+  if(ev.code === "Enter" && state === "title" && performance.now() > titleGuardUntil) startGame();
+  if(ev.code === "Enter" && state === "result") toTitle();
+  if(ev.code === "KeyF" && !ev.repeat){ flash("すごい！"); judge("don"); }
+  if(ev.code === "KeyJ" && !ev.repeat){ flash("さすが！"); judge("ka"); }
+  if(ev.code === "KeyB") toggleBoost();
+  if(ev.code === "KeyR"){ core.baseline = null; setStatus("平常顔をリセット。普通の顔で静止してね"); }
+});
+
+window.addEventListener("keydown", e => {
+  if(e.code === "KeyD"){
+    const b = $("debugBox");
+    b.style.display = b.style.display === "none" ? "block" : "none";
+  }
+});
+
+window.__dbg = {
+  boost: () => toggleBoost(),
+  baseline: () => core.captureBaselineNow(),
+  gauge: v => { gauge = v; },
+  skip: sec => { if(state === "playing") startAt = performance.now() - sec * 1000; },
+};
+
+setInterval(() => {
+  const el = $("debugInfo");
+  if(!el || $("debugBox").style.display === "none") return;
+  const s = core.snapshot();
+  el.textContent = "state=" + state + " gauge=" + Math.round(gauge) +
+    " boost=" + s.boost + " baseline=" + s.hasBaseline +
+    " あ" + s.sA.toFixed(2) + " 丸" + s.sRound.toFixed(2) + " い" + s.sI.toFixed(2);
+}, 200);
+
+$("bossBtn").addEventListener("click", () => {
+  bossImg = (bossImg === bossImgOssan) ? bossImgBeauty : bossImgOssan;
+  $("bossBtn").textContent = bossImg === bossImgOssan ? "👔 上司切替（部長）" : "👩 上司切替（女上司）";
+});
+
+$("camBtn").addEventListener("click", () => {
+  $("startBtn").click();
+  $("camBtn").textContent = "📹 入力中";
+});
+
+$("boostBtn").addEventListener("click", toggleBoost);
+$("baseBtn").addEventListener("click", () => {
+  if(core.captureBaselineNow()) setStatus("平常顔を取得したよ");
+});
+
+/* =========================================================
+   8. カメラ・MediaPipe・メインループ
+========================================================= */
+let FilesetResolver = null;
+let FaceLandmarker = null;
+let mpBase = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+let landmarker = null;
+let running = false;
+let lastVideoTime = -1;
+let lastNow = null;
+let bowHoldMs = 0;
+let startCooldownUntil = 0;
+let prevVowelI = false;
+let bowBaselineY = null;
+
+async function loadMediaPipe(){
+  if(FilesetResolver) return;
+  // Web公開版: MediaPipeはCDN参照（展示用単体版はローカル同梱lib優先）
+  ({FilesetResolver, FaceLandmarker} = await import(mpBase + "/vision_bundle.mjs"));
+}
+
+async function initLandmarker(){
+  await loadMediaPipe();
+  const fileset = await FilesetResolver.forVisionTasks(mpBase + "/wasm");
+  const modelPath = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  const make = d => FaceLandmarker.createFromOptions(fileset, {
+    baseOptions:{modelAssetPath:modelPath, delegate:d},
+    outputFaceBlendshapes:true,
+    runningMode:"VIDEO",
+    numFaces:3,
+  });
+  try{ return await make("GPU"); }catch{ return await make("CPU"); }
+}
+
+$("startBtn").addEventListener("click", async () => {
+  const btn = $("startBtn");
+  btn.disabled = true;
+  setStatus("カメラ準備中…");
+  try{
+    if(!landmarker) landmarker = await initLandmarker();
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:640, height:480, facingMode:"user"}, audio:false});
+    $("video").srcObject = stream;
+    await $("video").play();
+  }catch(e){
+    setStatus("開始失敗：" + (e && e.message ? e.message : e));
+    btn.disabled = false;
+    return;
+  }
+  running = true;
+  btn.textContent = "入力中";
+  $("baseBtn").disabled = false;
+  $("boostBtn").disabled = false;
+  setStatus("口を閉じて静止（平常顔の取得中）");
+  requestAnimationFrame(voiceLoop);
+});
+
+function updatePanel(raw, now){
+  const snap = core.snapshot();
+  const {kana: baseKana, ratio, ready} = getKanaState(snap);
+  let kana = baseKana;
+  let cls = "";
+  if(raw && (raw.tongueOut || 0) >= TONGUE_THRESH){ kana = "舌"; cls = "ready"; }
+  else if(now < flashUntil){ kana = flashText; cls = "fire"; }
+  else if(ready) cls = "ready";
+  const el = $("kana");
+  if(el.textContent !== kana) el.textContent = kana;
+  el.className = cls;
+  $("chargeFill").style.width = Math.round(ratio * 100) + "%";
+}
+
+function voiceLoop(){
+  if(!running) return;
+  requestAnimationFrame(voiceLoop);
+  const video = $("video");
+  const now = performance.now();
+  if(video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const dt = lastNow ? Math.min(100, now - lastNow) : 33;
+  lastNow = now;
+  let res;
+  try{ res = landmarker.detectForVideo(video, now); }catch(e){ return; }
+  const shapes = res.faceBlendshapes || [];
+  const landmarks = res.faceLandmarks || [];
+  if(!shapes.length){
+    handleEvents(core.feed({pucker:0, jawOpen:0, smile:0, stretch:0}, dt, null));
+    updatePanel(null, now);
+    return;
+  }
+
+  // 最大の顔にロック
+  let best = 0;
+  let bestSize = -1;
+  let bestFace = null;
+  landmarks.forEach((lm, i) => {
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for(const p of lm){
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    const size = maxX - minX;
+    if(size > bestSize){
+      bestSize = size;
+      best = i;
+      bestFace = {cx:(minX + maxX) / 2, cy:(minY + maxY) / 2, size};
+    }
+  });
+
+  const raw = {};
+  for(const c of shapes[best].categories) raw[c.categoryName] = c.score;
+  const feats = {
+    pucker: raw.mouthPucker || 0,
+    jawOpen: raw.jawOpen || 0,
+    smile: ((raw.mouthSmileLeft || 0) + (raw.mouthSmileRight || 0)) / 2,
+    stretch: ((raw.mouthStretchLeft || 0) + (raw.mouthStretchRight || 0)) / 2,
+  };
+  handleEvents(core.feed(feats, dt, bestFace));
+
+  // 連打＝スマイル強要：「い」の口の立ち上がりでカウント、キープ中も微増
+  {
+    const snap = core.snapshot();
+    if(snap.ch.i && !prevVowelI) rendaHit();
+    prevVowelI = !!snap.ch.i;
+    if(state === "playing" && snap.ch.i){
+      if(findActiveRenda(gameTime())) gauge = Math.min(100, gauge + dt * 0.0015);
+    }
+  }
+
+  // お辞儀スタート（面談らしく頭を下げる）
+  if(state === "title" && bestFace){
+    if(bowBaselineY == null) bowBaselineY = bestFace.cy;
+    const bow = bestFace.cy - bowBaselineY;
+    if(bow < 0.02) bowBaselineY = bowBaselineY * 0.95 + bestFace.cy * 0.05;
+    if(now > startCooldownUntil && now > titleGuardUntil){
+      if(bow >= BOW_DELTA_THRESH) bowHoldMs += dt; else bowHoldMs = 0;
+      if(bowHoldMs >= BOW_HOLD_MS){
+        bowHoldMs = 0;
+        startCooldownUntil = now + BOW_COOLDOWN_MS;
+        bowBaselineY = null;
+        startGame();
       }
     }
   }
+  updatePanel(raw, now);
+}
 
-  function activateStage() {
-    stageActive = true;
-    stageContent.classList.add("active");
-    populateSystemInfo();
-    clockTimer = setInterval(updateClock, 100);
-  }
+if(location.protocol === "file:") setStatus("file:// では動きません。start-localhost.bat から開いてください");
 
-  // 2. Browser / Device Info (only standard JS properties)
-  function updateClock() {
-    const now = new Date();
-    const pad = (n, len = 2) => String(n).padStart(len, "0");
-    const formatted =
-      now.getFullYear() + "-" +
-      pad(now.getMonth() + 1) + "-" +
-      pad(now.getDate()) + " " +
-      pad(now.getHours()) + ":" +
-      pad(now.getMinutes()) + ":" +
-      pad(now.getSeconds()) + "." +
-      pad(now.getMilliseconds(), 3);
-    document.getElementById("info-time").textContent = formatted;
-  }
-
-  function updateViewport() {
-    document.getElementById("info-viewport").textContent =
-      window.innerWidth + " x " + window.innerHeight + " px (DPR: " + (window.devicePixelRatio || 1) + ")";
-  }
-
-  function populateSystemInfo() {
-    updateClock();
-    updateViewport();
-
-    let tz = "Unknown";
-    try {
-      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Unknown";
-    } catch (e) {}
-
-    document.getElementById("info-tz").textContent = tz;
-    document.getElementById("info-screen").textContent =
-      window.screen.width + " x " + window.screen.height + " px (Color: " + window.screen.colorDepth + "-bit)";
-    document.getElementById("info-lang").textContent =
-      (navigator.languages && navigator.languages.join(", ")) || navigator.language || "Unknown";
-    document.getElementById("info-cores").textContent =
-      navigator.hardwareConcurrency ? navigator.hardwareConcurrency + " threads" : "Restricted";
-    document.getElementById("info-ua").textContent = navigator.userAgent || "Unknown";
-  }
-
-  window.addEventListener("resize", function() {
-    if (stageActive) {
-      updateViewport();
-    }
-  });
-
-  // 3. Eyes tracking pointer
-  function moveEyes(clientX, clientY) {
-    if (!stageActive) return;
-
-    eyes.forEach(function(eye, index) {
-      const rect = eye.getBoundingClientRect();
-      const eyeCenterX = rect.left + rect.width / 2;
-      const eyeCenterY = rect.top + rect.height / 2;
-
-      const dx = clientX - eyeCenterX;
-      const dy = clientY - eyeCenterY;
-      const angle = Math.atan2(dy, dx);
-
-      const maxRadiusX = rect.width * 0.25;
-      const maxRadiusY = rect.height * 0.22;
-      const dist = Math.min(1, Math.hypot(dx, dy) / 220);
-
-      const moveX = Math.cos(angle) * maxRadiusX * dist;
-      const moveY = Math.sin(angle) * maxRadiusY * dist;
-
-      pupils[index].style.transform =
-        "translate(calc(-50% + " + moveX.toFixed(1) + "px), calc(-50% + " + moveY.toFixed(1) + "px))";
-    });
-  }
-
-  document.addEventListener("mousemove", function(e) {
-    moveEyes(e.clientX, e.clientY);
-  });
-
-  document.addEventListener("touchmove", function(e) {
-    if (e.touches && e.touches[0]) {
-      moveEyes(e.touches[0].clientX, e.touches[0].clientY);
-    }
-  }, { passive: true });
-
-  // 4. Runaway button
-  function evadeButton() {
-    if (!stageActive) return;
-    if (escapeCount >= maxEscapes) return;
-
-    escapeCount++;
-    runawayBtn.classList.add("escaped");
-
-    const btnW = runawayBtn.offsetWidth || 220;
-    const btnH = runawayBtn.offsetHeight || 48;
-    const margin = 20;
-
-    const maxX = Math.max(margin, window.innerWidth - btnW - margin);
-    const maxY = Math.max(margin, window.innerHeight - btnH - margin);
-
-    const nextX = margin + Math.random() * (maxX - margin);
-    const nextY = margin + Math.random() * (maxY - margin);
-
-    runawayBtn.style.left = nextX + "px";
-    runawayBtn.style.top = nextY + "px";
-
-    const taunts = [
-      "逃がしませんよ？",
-      "まだ押せません",
-      "どこへ行くつもりですか",
-      "無駄な抵抗です",
-      "……しつこいですね。押してもいいですよ"
-    ];
-
-    if (escapeCount < maxEscapes) {
-      runawayBtn.textContent = taunts[escapeCount - 1];
-      escapeHint.textContent = "逃走検知 (" + escapeCount + " / " + maxEscapes + ")";
-    } else {
-      runawayBtn.textContent = taunts[maxEscapes - 1];
-      runawayBtn.classList.add("surrendered");
-      escapeHint.textContent = "もう逃げません。押して確かめてください。";
-    }
-  }
-
-  runawayBtn.addEventListener("mouseenter", function() {
-    if (escapeCount < maxEscapes) {
-      evadeButton();
-    }
-  });
-
-  runawayBtn.addEventListener("touchstart", function(e) {
-    if (escapeCount < maxEscapes) {
-      e.preventDefault();
-      evadeButton();
-    }
-  });
-
-  runawayBtn.addEventListener("click", function(e) {
-    e.stopPropagation();
-    if (escapeCount < maxEscapes) {
-      evadeButton();
-    } else {
-      triggerReveal();
-    }
-  });
-
-  // 5. Warning popups on click
-  const warningMessages = [
-    { title: "SYSTEM ALERT", body: "UNAUTHORIZED URL DISCOVERY DETECTED. LOGGING SESSION..." },
-    { title: "WATCHDOG.JS", body: "DevToolsの使用有無を監視しています。（嘘ではありません…たぶん）" },
-    { title: "TRACE PROGRESS", body: "接続元のブラウザプロファイルを照合中... [87%]" },
-    { title: "ACCESS VIOLATION", body: "許可されていない好奇心を検知しました。クリックするほど増えます。" },
-    { title: "MEMORY DUMP", body: "0x00F4A2: 逃げようとしても無駄です。画面上のボタンを追い詰めてください。" },
-    { title: "KERNEL WARNING", body: "これ以上クリックすると画面が警告で埋まります。" }
-  ];
-
-  function createPopup(clickX, clickY) {
-    if (!stageActive) return;
-
-    const existing = document.querySelectorAll(".warning-popup");
-    if (existing.length >= maxPopups) {
-      existing[0].remove();
-    }
-
-    popupCount++;
-    const msg = warningMessages[(popupCount - 1) % warningMessages.length];
-
-    const popup = document.createElement("div");
-    popup.className = "warning-popup";
-
-    const bar = document.createElement("div");
-    bar.className = "popup-bar";
-
-    const titleSpan = document.createElement("span");
-    titleSpan.textContent = "⚠ " + msg.title + " #" + popupCount;
-
-    const closeBtn = document.createElement("button");
-    closeBtn.className = "popup-close";
-    closeBtn.type = "button";
-    closeBtn.textContent = "×";
-    closeBtn.addEventListener("click", function(ev) {
-      ev.stopPropagation();
-      popup.remove();
-    });
-
-    bar.appendChild(titleSpan);
-    bar.appendChild(closeBtn);
-
-    const body = document.createElement("div");
-    body.className = "popup-body";
-    body.textContent = msg.body;
-
-    popup.appendChild(bar);
-    popup.appendChild(body);
-
-    const popW = 280;
-    const popH = 120;
-    const margin = 12;
-
-    let left = clickX ? clickX - popW / 2 + (Math.random() * 80 - 40) : Math.random() * (window.innerWidth - popW);
-    let top = clickY ? clickY - popH / 2 + (Math.random() * 80 - 40) : Math.random() * (window.innerHeight - popH);
-
-    left = Math.max(margin, Math.min(window.innerWidth - popW - margin, left));
-    top = Math.max(margin, Math.min(window.innerHeight - popH - margin, top));
-
-    popup.style.left = left + "px";
-    popup.style.top = top + "px";
-
-    popup.addEventListener("click", function(ev) {
-      ev.stopPropagation();
-    });
-
-    document.body.appendChild(popup);
-  }
-
-  document.addEventListener("click", function(e) {
-    if (!stageActive) return;
-    if (document.body.classList.contains("revealed")) return;
-    createPopup(e.clientX, e.clientY);
-  });
-
-  // 6. Reveal the joke
-  function triggerReveal() {
-    stageActive = false;
-    if (clockTimer) {
-      clearInterval(clockTimer);
-      clockTimer = null;
-    }
-    document.querySelectorAll(".warning-popup").forEach(function(el) {
-      el.remove();
-    });
-    document.body.classList.add("revealed");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  document.getElementById("retry-btn").addEventListener("click", function() {
-    location.reload();
-  });
-
-  // Start
-  setTimeout(typeNext, 600);
-})();
+function loop(){
+  update();
+  bgmTick();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
 </script>
+
+<section id="howto">
+  <h1>太鼓持ちの達人</h1>
+  <p class="sub">〜AIに仕事を奪われ、残ったのはヨイショだけだった〜</p>
+  <p>Zoomの月一面談（1on1）の中で、上司をヨイショするリズムゲームです。1プレイ約68秒。</p>
+
+  <h2>遊び方</h2>
+  <p>まず「📹 入力開始」ボタンを押して、カメラを許可してください。自分の顔が画面に映ります（顔画像は保存・録画されません）。</p>
+  <ol>
+    <li><strong>お辞儀（頭を下げる）で会議に参加</strong>（Enterキーでも可）</li>
+    <li><span class="don">赤●</span>「す〜ご〜い！」</li>
+    <li><span class="ka">青○</span>「さ〜す〜が！」<br>
+      ノーツが判定枠に重なった瞬間に言おう</li>
+    <li>最後は記念写真。愛想笑いキープ！</li>
+  </ol>
+  <p>部長のご機嫌＝あなたの評価です。機嫌を損ねると、明日から休日出勤。ご機嫌MAXで部長は成仏します。</p>
+  <p class="callout">音声認識です！大きくはっきり言わないと、上司にあなたの気持ちが伝わりませんよ。</p>
+  <p>結果は人事評価シートで表示されます。スマホで撮って持ち帰ってください（こちらでは保存しません）。「👔 上司切替」ボタンで、部長と女上司を切り替えられます。</p>
+
+  <h2>動作環境</h2>
+  <ul>
+    <li>Webカメラ必須。Google Chrome / Microsoft Edge（Chromium系）推奨。</li>
+    <li>カメラの許可が必要です。顔画像はブラウザ内でのみ処理され、送信・保存されません。</li>
+    <li>キーボード代替：F＝すごい／J＝さすが／Enter＝開始。</li>
+  </ul>
+
+  <h2>技術資料</h2>
+  <p>仕組みのネタバラシと作り方は、技術資料にまとめています。（リンク準備中）</p>
+  <!-- TODO: 技術資料の公開URLが決まったらここにリンクを入れる -->
+
+  <footer>太勉強会／生成AIなんでも展示会 in 京都 vol.2（2026-12-20）出展作品</footer>
+</section>
 </body>
 </html>
